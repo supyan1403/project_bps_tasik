@@ -438,7 +438,7 @@
             border-radius: 9px;
             box-shadow: 0 10px 26px -10px rgba(2, 6, 23, 0.65);
             opacity: 0;
-            transform: translateY(4px);
+            transform: translateY(-4px);
             transition: opacity 0.12s ease, transform 0.12s ease;
             white-space: nowrap;
         }
@@ -521,44 +521,6 @@
             border-radius: 3px;
             display: inline-block;
         }
-
-        /* ---------- Kartu indikator utama ---------- */
-        .ind-grid {
-            display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 10px;
-            width: 100%;
-            max-width: 1120px;
-            margin: 12px auto 0;
-            padding: 0 clamp(20px, 5vw, 40px);
-        }
-
-        .ind-card {
-            background: transparent;
-            border: none;
-            border-radius: 0;
-            padding: 4px 10px;
-            box-shadow: none;
-        }
-
-        .ind-label {
-            font-size: 10.5px;
-            font-weight: 800;
-            text-transform: uppercase;
-            letter-spacing: 0.7px;
-            color: #64748b;
-        }
-
-        .ind-value {
-            font-size: clamp(19px, 2.4vw, 24px);
-            font-weight: 900;
-            color: #1d4ed8;
-            letter-spacing: -0.6px;
-            line-height: 1.2;
-            margin-top: 2px;
-        }
-
-        .ind-note { font-size: 11px; font-weight: 600; color: #94a3b8; margin-top: 1px; }
 
         /* =========================================================
            SECTION DI BAWAH HERO - kartu polos tanpa backdrop-filter,
@@ -950,7 +912,6 @@
             .hero-desc { margin-bottom: 22px; }
             .hero-search { flex-wrap: wrap; }
             .hero-search button { width: 100%; justify-content: center; }
-            .ind-grid { grid-template-columns: 1fr; }
             .btn { width: 100%; min-width: 0; max-width: 340px; }
             .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
             .stat { padding: 20px 16px; }
@@ -1073,52 +1034,6 @@
         <div class="stat">
             <div class="stat-value">{{ stats.rows }}</div>
             <div class="stat-label">Baris Data</div>
-        </div>
-    </div>
-    {% endif %}
-
-    {% if hero_geo and hero_geo.indicators and hero_geo.indicators.ok %}
-    {% set ind = hero_geo.indicators %}
-    <div class="ind-grid" aria-label="Indikator utama tahun {{ ind.year }}">
-        <div class="ind-card">
-            <div class="ind-label">PDRB per Kapita</div>
-            {% if ind.pdrb_per_kapita %}
-            <div class="ind-value">Rp {{ "{:,.0f}".format(ind.pdrb_per_kapita).replace(",", ".") }}</div>
-            <div class="ind-note">Tahun {{ ind.year }}</div>
-            {% else %}
-            <div class="ind-value">-</div>
-            <div class="ind-note">Data tidak tersedia</div>
-            {% endif %}
-        </div>
-        <div class="ind-card">
-            <div class="ind-label">Pertumbuhan PDRB</div>
-            {% if ind.pdrb_growth %}
-            <div class="ind-value">{{ ind.pdrb_growth|string|replace(".", ",") }}%</div>
-            <div class="ind-note">Tahun {{ ind.year }}</div>
-            {% else %}
-            <div class="ind-value">-</div>
-            <div class="ind-note">Data tidak tersedia</div>
-            {% endif %}
-        </div>
-        <div class="ind-card">
-            <div class="ind-label">Indeks Pembangunan Manusia</div>
-            {% if ind.ipm %}
-            <div class="ind-value">{{ ind.ipm|string|replace(".", ",") }}</div>
-            <div class="ind-note">Tahun {{ ind.year }}</div>
-            {% else %}
-            <div class="ind-value">-</div>
-            <div class="ind-note">Data tidak tersedia</div>
-            {% endif %}
-        </div>
-        <div class="ind-card">
-            <div class="ind-label">Kepadatan Rata-rata</div>
-            {% if hero_map and hero_map.total %}
-            <div class="ind-value">{{ "{:,.0f}".format(hero_map.total).replace(",", ".") }}</div>
-            <div class="ind-note">jiwa/km&sup2; - {{ hero_map.count }} kecamatan</div>
-            {% else %}
-            <div class="ind-value">-</div>
-            <div class="ind-note">Data tidak tersedia</div>
-            {% endif %}
         </div>
     </div>
     {% endif %}

@@ -416,10 +416,51 @@
         .map-svg path {
             stroke: #ffffff;
             stroke-width: 1.1;
-            transition: opacity 0.15s ease;
+            transition: opacity 0.15s ease, filter 0.15s ease;
         }
 
-        .map-svg path:hover { opacity: 0.78; }
+        /* Hover satu kecamatan: yang lain jadi agak gelap (redup). */
+        .map-svg:has(path:hover) path:not(:hover) {
+            filter: brightness(0.6) saturate(0.85);
+        }
+
+        /* Tooltip custom peta (menggantikan <title> bawaan). */
+        .map-tip {
+            position: fixed;
+            z-index: 60;
+            pointer-events: none;
+            background: rgba(15, 23, 42, 0.92);
+            color: #f8fafc;
+            font-size: 12px;
+            font-weight: 700;
+            line-height: 1.25;
+            padding: 7px 11px;
+            border-radius: 9px;
+            box-shadow: 0 10px 26px -10px rgba(2, 6, 23, 0.65);
+            opacity: 0;
+            transform: translateY(4px);
+            transition: opacity 0.12s ease, transform 0.12s ease;
+            white-space: nowrap;
+        }
+
+        .map-tip.show { opacity: 1; transform: translateY(0); }
+
+        .map-tip b {
+            display: block;
+            font-size: 12.5px;
+            font-weight: 800;
+            color: #ffffff;
+        }
+
+        .map-tip span {
+            display: block;
+            margin-top: 1px;
+            font-size: 11px;
+            font-weight: 600;
+            color: #93c5fd;
+        }
+
+        .map-svg path:hover { opacity: 1; }
 
         /* --- Animasi sketch peta (digambar saat hero masuk viewport) --- */
         .map-svg path {
@@ -485,7 +526,7 @@
         .ind-grid {
             display: grid;
             grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 12px;
+            gap: 10px;
             width: 100%;
             max-width: 1120px;
             margin: 12px auto 0;
@@ -493,11 +534,11 @@
         }
 
         .ind-card {
-            background: rgba(255, 255, 255, 0.9);
-            border: 1px solid rgba(203, 213, 225, 0.9);
-            border-radius: 16px;
-            padding: 14px 16px;
-            box-shadow: 0 6px 20px -16px rgba(15, 23, 42, 0.4);
+            background: transparent;
+            border: none;
+            border-radius: 0;
+            padding: 4px 10px;
+            box-shadow: none;
         }
 
         .ind-label {
@@ -514,10 +555,10 @@
             color: #1d4ed8;
             letter-spacing: -0.6px;
             line-height: 1.2;
-            margin-top: 4px;
+            margin-top: 2px;
         }
 
-        .ind-note { font-size: 11px; font-weight: 600; color: #94a3b8; margin-top: 2px; }
+        .ind-note { font-size: 11px; font-weight: 600; color: #94a3b8; margin-top: 1px; }
 
         /* =========================================================
            SECTION DI BAWAH HERO - kartu polos tanpa backdrop-filter,
@@ -1000,9 +1041,10 @@
                 </div>
                 <svg class="map-svg" viewBox="0 0 320 300" role="img" aria-label="Peta kepadatan penduduk 39 kecamatan Kabupaten Tasikmalaya">
                     {% for p in hero_map.paths %}
-                    <path d="{{ p.d }}" fill="{{ p.fill }}" pathLength="1"><title>{{ p.title }}</title></path>
+                    <path d="{{ p.d }}" fill="{{ p.fill }}" pathLength="1" data-name="{{ p.name }}" data-value="{{ p.value }}"></path>
                     {% endfor %}
                 </svg>
+                <div class="map-tip" role="tooltip" aria-hidden="true"></div>
                 <div class="map-legend">
                     {% for lg in hero_map.legend %}
                     <span><i style="background: {{ lg.fill }}"></i>{{ lg.label }}</span>

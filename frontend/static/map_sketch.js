@@ -44,4 +44,35 @@
   }, { threshold: 0.35 });
 
   io.observe(hero);
+
+  // --- Tooltip custom peta (menggantikan <title> bawaan) ---
+  const tip = hero.querySelector('.map-tip');
+  if (tip) {
+    const show = (path, x, y) => {
+      const name = path.dataset.name || '';
+      const raw = path.dataset.value;
+      const val = (raw !== undefined && raw !== '' && raw !== 'None') ? raw : null;
+      tip.innerHTML = `<b>${name}</b><span>${val !== null ? val + ' jiwa/km²' : 'Data tidak tersedia'}</span>`;
+      tip.classList.add('show');
+      tip.setAttribute('aria-hidden', 'false');
+      // Posisi di atas kursor, dijaga agar tak keluar layar.
+      const pad = 14;
+      const r = tip.getBoundingClientRect();
+      let left = x + pad;
+      let top = y + pad;
+      if (left + r.width > window.innerWidth - 8) left = x - r.width - pad;
+      if (top + r.height > window.innerHeight - 8) top = y - r.height - pad;
+      tip.style.left = left + 'px';
+      tip.style.top = top + 'px';
+    };
+    const hide = () => {
+      tip.classList.remove('show');
+      tip.setAttribute('aria-hidden', 'true');
+    };
+    paths.forEach((path) => {
+      path.addEventListener('pointerenter', (e) => show(path, e.clientX, e.clientY));
+      path.addEventListener('pointermove', (e) => show(path, e.clientX, e.clientY));
+      path.addEventListener('pointerleave', hide);
+    });
+  }
 })();

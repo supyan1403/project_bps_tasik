@@ -365,7 +365,7 @@ def landing_map_svg(db: Session) -> dict | None:
             continue
         disp = canon.get(key, re.sub(r"\s+", "", name))
         label = f"{disp}: {int(val)} jiwa/km2" if val is not None else f"{disp}: data tidak tersedia"
-        paths.append({"name": disp, "d": d, "fill": _DENS_CLASSES[bucket][1], "title": label})
+        paths.append({"name": disp, "d": d, "fill": _DENS_CLASSES[bucket][1], "title": label, "value": int(val) if val is not None else None})
 
     legend = [{"label": _DENS_CLASSES[i][2], "fill": _DENS_CLASSES[i][1]} for i in range(len(_DENS_CLASSES))]
     return {

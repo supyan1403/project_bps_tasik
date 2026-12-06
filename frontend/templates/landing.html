@@ -942,6 +942,10 @@
             .instansi-2 { font-size: 9px; letter-spacing: 0.2px; }
         }
 
+        @media (min-width: 900px) {
+            .hero-title { font-size: clamp(48px, 8vw, 80px); }
+        }
+
         @media (prefers-reduced-motion: reduce) {
             .hero, .btn-primary { animation: none !important; }
             .btn, .btn:hover, .chip:hover, .hero-search button:hover { transition: none; transform: none; }

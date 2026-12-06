@@ -5,7 +5,7 @@ def test_root_menyajikan_landing_page(client):
     """/ harus berisi landing page (hero + tombol akses), bukan dashboard."""
     resp = client.get("/")
     assert resp.status_code == 200
-    assert "Cari &amp; Analisis Data" in resp.text
+    assert "Portal Data Statistik" in resp.text
     assert "data-initial-sidebar-collapsed" not in resp.text
     assert "page-section" not in resp.text
 
@@ -102,7 +102,7 @@ def test_root_sesi_tidak_valid_tetap_landing(client):
     resp = client.get("/")
     assert resp.status_code == 200
     assert not resp.history, "sesi tidak valid harus tetap di landing"
-    assert "Cari &amp; Analisis Data" in resp.text
+    assert "Portal Data Statistik" in resp.text
 
 
 def test_root_cookie_landing_lama_diabaikan(client):
@@ -112,7 +112,7 @@ def test_root_cookie_landing_lama_diabaikan(client):
     resp = client.get("/")
     assert resp.status_code == 200
     assert not resp.history, "cookie penanda lama tidak boleh berpengaruh"
-    assert "Cari &amp; Analisis Data" in resp.text
+    assert "Portal Data Statistik" in resp.text
 
 
 def test_root_tidak_menanam_cookie_penanda(client):
@@ -126,7 +126,7 @@ def test_root_paksa_landing_walau_admin(admin_client):
     resp = admin_client.get("/?landing=1")
     assert resp.status_code == 200
     assert not resp.history, "?landing=1 harus memaksa landing, bukan redirect"
-    assert "Cari &amp; Analisis Data" in resp.text
+    assert "Portal Data Statistik" in resp.text
 
 
 def test_root_menampilkan_section_lengkap(client):
@@ -140,9 +140,14 @@ def test_root_menampilkan_section_lengkap(client):
 
 
 def test_root_fokus_kemampuan_deret_waktu(client):
-    """Landing hanya menonjolkan kemampuan role pegawai, bukan halaman admin."""
+    """Landing menonjolkan kemampuan role pegawai, bukan halaman admin."""
     html = client.get("/").text
-    assert "hero-chips" not in html
+    # Indikator utama (PDRB/IPM/densitas) kini bagian section Integritas Data.
+    assert 'id="integritas"' in html
+    assert "Sumber Resmi Tiap Tahun" in html
+    assert "Telusur Asal Data" in html
+    assert "Konsisten Antar Tahun" in html
+    assert 'class="hero-search"' in html
     assert "Tren Lintas Tahun" in html
     assert "Grafik Garis &amp; Batang" in html
     assert "Ekspor Laporan" in html
@@ -157,15 +162,42 @@ def test_root_tidak_menyebut_pdf(client):
     assert "PDF" not in html
 
 
-def test_root_memuat_skrip_motif_menyambung(client):
-    """Skrip yang memanjangkan motif sepanjang halaman ikut terkirim."""
+def test_root_tanpa_garis_bergerak(client):
+    """Latar garis bergerak sudah dibuang total dari landing."""
     html = client.get("/").text
-    assert ".glow-field.is-full" in html
-    assert "ResizeObserver" in html
-    assert "pathLength" in html
-    assert "ln-f" in html
-    assert "requestAnimationFrame" in html
-    assert "ln-halo" in html
+    for frasa in (
+        "glow-field",
+        "requestAnimationFrame",
+        "pathLength",
+        "ResizeObserver",
+        "dotIn",
+        "drawIn",
+    ):
+        assert frasa not in html, frasa
+
+
+def test_root_rentang_tahun_data_aktual(client):
+    """Kartu rentang memakai tahun data aktual, bukan tahun publikasi."""
+    from database import SessionLocal
+    from routers.stats import _data_year_range_label
+    import models
+
+    db = SessionLocal()
+    try:
+        doc1 = models.Document(filename="Publikasi 2022", year=2022, data_year=2021, status="ready")
+        doc2 = models.Document(filename="Publikasi 2026", year=2026, data_year=2025, status="ready")
+        db.add_all([doc1, doc2])
+        db.flush()
+        db.add_all([
+            models.DataTable(document_id=doc1.id, table_name="Tabel A", years=["2016", "2020"]),
+            models.DataTable(document_id=doc2.id, table_name="Tabel B", years=["tahun", "2021", "2025"]),
+        ])
+        db.commit()
+        assert _data_year_range_label(db) == "2016-2025"
+    finally:
+        db.close()
+    html = client.get("/").text
+    assert "Rentang Tahun Data" in html
 
 
 def test_root_tidak_menyebut_menu_admin(client):

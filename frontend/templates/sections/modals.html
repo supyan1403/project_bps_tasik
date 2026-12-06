@@ -357,44 +357,10 @@
                             </div>
                         </div>
 
-                        <!-- Mode Pembuatan (Manual / Upload PDF) Minimalis -->
-                        <div class="mb-3">
-                            <label class="form-label small fw-semibold text-dark mb-2 d-block" style="font-size: 0.82rem;">
-                                Metode Pembuatan Dokumen
-                            </label>
-                            
-                            <div class="d-flex flex-column" style="gap: 0.55rem;">
-                                <div class="doc-mode-option border rounded-3 cursor-pointer active d-flex align-items-start" style="padding: 0.75rem 1rem !important; gap: 0.75rem;" id="doc-mode-box-empty" onclick="setDocCreationMode('empty')">
-                                    <input class="form-check-input flex-shrink-0 cursor-pointer m-0" type="radio" name="doc-creation-mode" id="doc-mode-empty" value="empty" checked style="width: 1.15rem; height: 1.15rem; margin-top: 0.1rem !important; cursor:pointer;">
-                                    <div class="flex-grow-1">
-                                        <label class="form-check-label fw-bold text-dark cursor-pointer d-block mb-0.5" for="doc-mode-empty" style="font-size: 0.84rem;">
-                                            Buat Publikasi Kosong
-                                        </label>
-                                        <div class="text-muted" style="font-size: 0.73rem; line-height: 1.35;">
-                                            Membuat entri publikasi baru langsung di basis data (siap untuk input manual, tambah tabel, atau template Excel).
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <div class="doc-mode-option border rounded-3 cursor-pointer d-flex align-items-start" style="padding: 0.75rem 1rem !important; gap: 0.75rem;" id="doc-mode-box-pdf" onclick="setDocCreationMode('pdf')">
-                                    <input class="form-check-input flex-shrink-0 cursor-pointer m-0" type="radio" name="doc-creation-mode" id="doc-mode-pdf" value="pdf" style="width: 1.15rem; height: 1.15rem; margin-top: 0.1rem !important; cursor:pointer;">
-                                    <div class="flex-grow-1">
-                                        <label class="form-check-label fw-bold text-dark cursor-pointer d-block mb-0.5" for="doc-mode-pdf" style="font-size: 0.84rem;">
-                                            Unggah Berkas Buku Publikasi (PDF)
-                                        </label>
-                                        <div class="text-muted" style="font-size: 0.73rem; line-height: 1.35;">
-                                            Unggah buku PDF BPS untuk ekstraksi otomatis daftar isi/bab dan tabel statistik.
-                                        </div>
-                                    </div>
-                                </div>
+                        <div class="rounded-3 bg-light border" style="padding: 0.85rem 1.1rem !important;">
+                            <div class="text-muted" style="font-size: 0.73rem; line-height: 1.35;">
+                                Publikasi dibuat kosong di basis data, siap diisi lewat input manual, tambah tabel, atau template Excel.
                             </div>
-                        </div>
-
-                        <!-- PDF Upload Container (Muncul jika mode PDF dipilih) -->
-                        <div id="create-doc-pdf-container" class="mt-3 p-3 bg-light rounded-3 border" style="display: none; padding: 0.85rem 1.1rem !important;">
-                            <label class="form-label small fw-semibold text-dark mb-1.5" style="font-size:0.82rem;">Berkas PDF Publikasi</label>
-                            <input type="file" id="create-doc-file" class="form-control form-control-sm" accept="application/pdf">
-                            <div class="form-text text-muted mt-1" style="font-size:0.72rem;">Pilih berkas PDF publikasi BPS.</div>
                         </div>
                     </form>
                 </div>

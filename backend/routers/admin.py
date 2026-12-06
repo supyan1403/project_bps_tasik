@@ -118,14 +118,14 @@ def backup_database() -> str:
         docs = db.query(models.Document).order_by(models.Document.id.asc()).all()
         lines.append(f"-- Table: documents ({len(docs)} records)")
         for d in docs:
-            lines.append(f"INSERT INTO documents (id, filename, year, status, created_at) VALUES ({d.id}, {sql_quote(d.filename)}, {d.year or 'NULL'}, {sql_quote(d.status)}, {sql_quote(d.created_at.strftime('%Y-%m-%d %H:%M:%S') if d.created_at else None)});")
+            lines.append(f"INSERT INTO documents (id, filename, year, data_year, status, created_at) VALUES ({d.id}, {sql_quote(d.filename)}, {d.year or 'NULL'}, {d.data_year if d.data_year is not None else 'NULL'}, {sql_quote(d.status)}, {sql_quote(d.created_at.strftime('%Y-%m-%d %H:%M:%S') if d.created_at else None)});")
         lines.append("")
 
-        # Backup extracted_tables
-        tables = db.query(models.ExtractedTable).order_by(models.ExtractedTable.id.asc()).all()
-        lines.append(f"-- Table: extracted_tables ({len(tables)} records)")
+        # Backup data_tables
+        tables = db.query(models.DataTable).order_by(models.DataTable.id.asc()).all()
+        lines.append(f"-- Table: data_tables ({len(tables)} records)")
         for t in tables:
-            lines.append(f"INSERT INTO extracted_tables (id, document_id, table_name, csv_path, headers, units, years) VALUES ({t.id}, {t.document_id}, {sql_quote(t.table_name)}, {sql_quote(t.csv_path)}, {sql_quote(t.headers)}, {sql_quote(t.units)}, {sql_quote(t.years)});")
+            lines.append(f"INSERT INTO data_tables (id, document_id, table_name, source_path, headers, units, years) VALUES ({t.id}, {t.document_id}, {sql_quote(t.table_name)}, {sql_quote(t.source_path)}, {sql_quote(t.headers)}, {sql_quote(t.units)}, {sql_quote(t.years)});")
         lines.append("")
 
         # Backup table_rows
@@ -366,7 +366,7 @@ def get_system_info(admin: dict = Depends(require_admin)):
 
     try:
         db = next(get_db())
-        info["total_tables"] = db.query(models.ExtractedTable).count()
+        info["total_tables"] = db.query(models.DataTable).count()
         info["total_rows"] = db.query(models.TableRow).count()
         info["total_docs"] = db.query(models.Document).count()
 
@@ -413,77 +413,15 @@ def get_system_info(admin: dict = Depends(require_admin)):
 @router.post("/fix-table-names")
 def fix_truncated_table_names(db: Session = Depends(get_db), admin: dict = Depends(require_admin)):
     """
-    Memperbaiki nama tabel yang terpotong:
-    1. Cari metadata.json di seluruh folder ekstraksi untuk ambil judul LENGKAP
-    2. Fallback: pakai nama file CSV jika metadata tidak ditemukan
+    ARSIP DIMATIKAN: mesin ekstrak PDF dibuang.
+    Endpoint dipertahankan agar UI lama tidak pecah, selalu no-op.
+    Perbaikan nama tabel kini lewat Editor Data Tabel.
     """
-    import glob
-    import os
-    import unicodedata
-    
-    extract_root = os.path.join(os.path.expanduser("~"), "BPS_Data", "hasil_ekstraksi_web")
-    project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    outputs_dir = os.path.join(project_root, "outputs")
-    
-    full_title_map = {}
-    
-    meta_files = glob.glob(os.path.join(extract_root, "**", "metadata.json"), recursive=True)
-    if os.path.exists(outputs_dir):
-        outputs_meta = glob.glob(os.path.join(outputs_dir, "**", "metadata.json"), recursive=True)
-        meta_files.extend(outputs_meta)
-    
-    for meta_path in meta_files:
-        try:
-            with open(meta_path, "r", encoding="utf-8") as f:
-                data = json.load(f)
-            tm = data.get("title_mapping", {})
-            for csv_fn, full_title in tm.items():
-                csv_fn_norm = csv_fn.replace(" __SLASH__ ", "/").replace("__SLASH__", "/")
-                full_title_norm = full_title.replace(" __SLASH__ ", "/").replace("__SLASH__", "/")
-                if csv_fn_norm not in full_title_map or len(full_title_norm) > len(full_title_map[csv_fn_norm]):
-                    full_title_map[csv_fn_norm] = full_title_norm
-        except (OSError, json.JSONDecodeError, KeyError):
-            continue
-    
-    tables = db.query(models.ExtractedTable).all()
-    fixed = []
-    skipped = []
-    for t in tables:
-        old_name = t.table_name or ""
-        csv_path = t.csv_path or ""
-        csv_file = os.path.basename(csv_path)
-        
-        if not csv_file:
-            skipped.append({"id": t.id, "reason": "no_csv_path"})
-            continue
-        
-        csv_file_norm = csv_file.replace(" __SLASH__ ", "/").replace("__SLASH__", "/")
-        csv_noext = csv_file_norm.rsplit(".", 1)[0].strip() if csv_file_norm.lower().endswith(".csv") else csv_file_norm
-        full_title = full_title_map.get(csv_file_norm) or full_title_map.get(csv_noext)
-        
-        if full_title:
-            new_name = full_title.replace(" __SLASH__ ", "/").replace("__SLASH__", "/").strip()
-        else:
-            csv_name = csv_file.rsplit(".", 1)[0] if csv_file.lower().endswith(".csv") else csv_file
-            csv_name_clean = csv_name.replace(" __SLASH__ ", "/").replace("__SLASH__", "/")
-            if len(csv_name_clean) <= len(old_name) or csv_name_clean == old_name:
-                skipped.append({"id": t.id, "reason": "no_longer_name"})
-                continue
-            new_name = csv_name_clean
-        
-        if unicodedata.normalize('NFKC', new_name) == unicodedata.normalize('NFKC', old_name):
-            skipped.append({"id": t.id, "reason": "same_name"})
-            continue
-        
-        t.table_name = new_name
-        fixed.append({"id": t.id, "old": old_name, "new": new_name, "source": "metadata" if full_title else "csv_filename"})
-    
-    db.commit()
     return {
-        "message": f"{len(fixed)} nama tabel diperbaiki, {len(skipped)} dilewati",
-        "fixed": len(fixed),
-        "skipped": len(skipped),
-        "details": fixed[:50]
+        "message": "0 nama tabel diperbaiki, 0 dilewati (fitur arsip dimatikan)",
+        "fixed": 0,
+        "skipped": 0,
+        "details": []
     }
 
 # ===== TABLE NEIGHBORS =====

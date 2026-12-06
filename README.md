@@ -66,7 +66,7 @@ Publikasi data statistik berkala resmi, seperti buku **Kabupaten Dalam Angka (DD
   - Enkripsi password menggunakan algoritma PBKDF2-HMAC-SHA256 dengan Salt acak 16-byte, serta proteksi pembatasan percobaan gagal (*Anti-Brute Force Lockout* 5 menit) yang **tersimpan di database** sehingga tetap berlaku walau backend di-restart.
   - Pembatasan laju di nginx (`limit_req`) sebagai lapis kedua: `5 r/menit` untuk endpoint login dan `30 r/detik` untuk seluruh `/api/`, keduanya membalas `429`.
 - **Mode Pemeliharaan (Maintenance Mode) & Sistem**: Kontrol status pemeliharaan sistem dengan countdown timer otomatis, pelacakan log aktivitas admin, dan pembersihan berkas cache/sampah langsung dari antarmuka atau `start.bat`.
-- **Ekstraksi PDF Cerdas**: Ekstraksi otomatis nomor tabel, judul publikasi, satuan unit, dan multi-level header menggunakan integrasi pdfplumber & pypdf.
+- **Manajemen Publikasi**: Pendaftaran buku publikasi BPS (tahun publikasi & tahun data) beserta struktur bab dan tabelnya, tanpa unggahan berkas PDF.
 - **Sinkronisasi & Parser Excel**: Dukungan impor berkas lembar kerja spreadsheet Excel (`.xlsx` / `.xls`) langsung ke dalam basis data relasional.
 - **Data Table Explorer & Live Cell Editor**: Penelusuran data tabel per bab/kategori, pencarian cepat pada tingkat kolom maupun baris, serta fitur pengeditan sel nilai data langsung di browser.
 - **Modul Analisis Deret Waktu (Time Series Engine)**: Pelacakan tren statistik lintas tahun secara dinamis, penyaringan indikator tunggal/gabungan, visualisasi grafik garis & batang interaktif, serta ekspor laporan kustom (PDF, PNG, CSV, Excel).
@@ -251,13 +251,13 @@ Buka peramban (browser) dan akses:
 
 Setelah login, Anda memiliki tiga cara untuk mengisi data:
 
-#### Cara A: Upload & Ekstrak PDF Publikasi
+#### Cara A: Tambah Publikasi & Tabel Manual
 
-1. Buka menu **Data Tabel** di sidebar
-2. Klik **"Tambah Publikasi Baru"**
-3. Upload berkas PDF publikasi BPS (format `.pdf`)
-4. Sistem akan otomatis mengekstrak tabel-tabel dari PDF
-5. Tunggu hingga proses selesai
+1. Buka menu **Publikasi** di sidebar
+2. Klik **"Tambah Publikasi Baru"**, isi tahun publikasi, tahun data, dan judul buku
+3. Klik **"Kelola Bab"** untuk menyusun daftar bab publikasi
+4. Klik **"Tambah Tabel"** untuk mendaftarkan tabel beserta kolom dan barisnya
+5. Isi nilai sel melalui **Editor Data Tabel**
 
 #### Cara B: Restore dari Backup Database
 
@@ -290,7 +290,7 @@ FastAPI menyediakan dokumentasi API interaktif secara bawaan, **hanya di lingkun
 
 | Endpoint Prefix | Modul Router | Fungsi Utama |
 | :--- | :--- | :--- |
-| `/api/documents` | `documents.py` | Manajemen dokumen publikasi dan ekstraksi PDF |
+| `/api/documents` | `documents.py` | Manajemen publikasi, bab, dan tabel (tanpa unggahan PDF) |
 | `/api/tables` | `tables.py` | Penelusuran tabel, pencarian data, dan live cell editor |
 | `/api/timeseries` | `timeseries.py` | Agregasi data deret waktu multi-tahun |
 | `/api/stats` | `stats.py` | KPI agregat statistik untuk dashboard |
@@ -309,7 +309,7 @@ FastAPI menyediakan dokumentasi API interaktif secara bawaan, **hanya di lingkun
 | **Error: Address already in use (Port 8000)** | Proses Python lain masih berjalan di port 8000 | Jalankan `start.bat` (otomatis membersihkan port), atau matikan proses manual lewat Task Manager |
 | **Error: Can't connect to MySQL server (10061)** | Layanan MySQL di XAMPP belum menyala | Buka XAMPP Control Panel, klik **Start** pada modul **MySQL**, atau gunakan [Mode SQLite](#opsi-b-sqlite-tanpa-xampp) |
 | **ModuleNotFoundError: No module named 'xxx'** | Dependensi belum terinstal | Jalankan ulang `pip install -r requirements.txt` di dalam venv |
-| **Ekstraksi PDF tidak membaca angka** | PDF merupakan hasil scan gambar, bukan teks digital | Pastikan menggunakan PDF resmi BPS yang teksnya bisa diseleksi/disalin |
+| **Data lama tidak muncul setelah deploy** | Skema database berubah / migrasi gagal | Jalankan ulang backend dan periksa log `[migrate]` saat startup |
 | **Lupa username / password admin** | Belum mengatur ulang kredensial | Hapus file `backend/data/auth_credentials.json` lalu restart server untuk kembali ke default (username `admin`, password `ganti_password_saya`) |
 | **Database tidak terkoneksi** | MySQL belum jalan atau DATABASE_URL salah | Cek apakah XAMPP MySQL sudah running, atau set `DATABASE_URL` untuk SQLite |
 | **Muncul error 502 baru selesai update lalu hilang sendiri** | Backend baru saja di-restart tetapi belum selesai booting | Lihat [penjelasan 502](#halaman-error-502) — jalankan [`update-sipedas`](#langkah-update-manual) yang menunggu `/health` sampai siap, baru refresh |
@@ -621,7 +621,7 @@ project_bps_tasik/
 | **Server** | Uvicorn (ASGI) | Server web berkecepatan tinggi |
 | **ORM & Database** | SQLAlchemy 2.0+ | MySQL, SQLite & PostgreSQL |
 | **Data Processing** | Pandas & OpenPyXL | Manipulasi tabel & spreadsheet |
-| **PDF Extraction** | pdfplumber | Ekstraksi teks berbasis grid |
+| **PDF Extraction (arsip)** | pdfplumber | Pipeline lama, tidak dipakai runtime portal |
 | **Frontend** | Vanilla JavaScript SPA | Tanpa build tools |
 | **Styling** | Bootstrap 5.3 & Bootstrap Icons | Tata letak modern |
 | **Charts** | Chart.js | Visualisasi tren deret waktu |

@@ -1,6 +1,7 @@
 """Fixtures untuk testing SIPEDAS backend."""
 import os
 import sys
+import tempfile
 
 import pytest
 from fastapi.testclient import TestClient
@@ -12,16 +13,18 @@ os.environ["DATABASE_URL"] = "sqlite:///test_sipedas.db"
 os.environ.setdefault("SIPEDAS_ADMIN_PASSWORD", "test_password_123")
 os.environ.setdefault("SIPEDAS_ADMIN_USERNAME", "admin")
 
-from database import Base, engine, SessionLocal
-from main import app
-
-# Remove stale auth_credentials.json so env var password is used
-_AUTH_CREDS = os.path.join(os.path.dirname(__file__), "..", "data", "auth_credentials.json")
+# File kredensial test terpisah dari backend/data/auth_credentials.json agar
+# menjalankan pytest tidak menimpa password admin asli.
+_AUTH_CREDS = os.path.join(tempfile.gettempdir(), "sipedas_test_auth_credentials.json")
+os.environ["SIPEDAS_AUTH_FILE"] = _AUTH_CREDS
 if os.path.exists(_AUTH_CREDS):
     try:
         os.remove(_AUTH_CREDS)
     except OSError:
         pass
+
+from database import Base, engine, SessionLocal
+from main import app
 
 
 @pytest.fixture(autouse=True)

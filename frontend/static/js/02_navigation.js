@@ -26,7 +26,7 @@ function checkRoleAccess(targetPage) {
 
         const titles = {
 
-            publikasi: 'Ekstraksi PDF',
+            publikasi: 'Publikasi',
 
             import: 'Import Excel',
 
@@ -2232,159 +2232,50 @@ async function loadDocuments() {
 
     const listEl = document.getElementById("docs-list");
 
-
-
-    // Simpan input user saat ini (agar tidak hilang saat auto-refresh)
-
-    const savedInputs = {};
-
-    document.querySelectorAll("input[id^='start-']").forEach(inp => savedInputs[inp.id] = inp.value);
-
-    document.querySelectorAll("input[id^='end-']").forEach(inp => savedInputs[inp.id] = inp.value);
-
-    document.querySelectorAll("select[id^='select-bab-']").forEach(sel => savedInputs[sel.id] = sel.value);
-
-    
+    if (!listEl) return;
 
     listEl.innerHTML = "";
 
-    
 
-    // Filter HANYA dokumen PDF asli (file .pdf). Dokumen hasil template Excel (.xlsx) dikelola di menu Import Excel.
 
-    const pdfDocs = docs.filter(doc => (doc.filename || "").toLowerCase().endsWith(".pdf"));
-
-    
-
-    if (pdfDocs.length === 0) {
+    if (!docs.length) {
 
         listEl.innerHTML = `
-
             <div class="text-center py-4 text-muted">
-
-                <i class="bi bi-file-earmark-pdf" style="font-size:2.2rem; opacity:0.4;"></i>
-
-                <div class="mt-2 fw-semibold">Belum ada file buku PDF yang diunggah</div>
-
-                <small class="text-muted">Unggah file PDF publikasi BPS melalui form di atas untuk mulai ekstraksi bab dan tabel.</small>
-
+                <i class="bi bi-journal-text" style="font-size:2.2rem; opacity:0.4;"></i>
+                <div class="mt-2 fw-semibold">Belum ada publikasi terdaftar</div>
+                <small class="text-muted">Klik "Tambah Publikasi Baru" untuk mendaftarkan buku publikasi BPS.</small>
             </div>
-
         `;
 
         return;
 
     }
 
-    
-
-    pdfDocs.forEach(doc => {
-
-        let statusBadge = '';
-
-        if (doc.status === 'ready') statusBadge = '<span style="background:var(--badge-green-bg, #dcfce7);color:var(--badge-green-text, #15803d);padding:4px 10px;border-radius:20px;font-size:0.75rem;font-weight:700;">✓ Siap</span>';
-
-        else if (doc.status.startsWith('extracting')) statusBadge = '<span style="background:var(--warning-light, #fef3c7);color:var(--warning-dark, #b45309);padding:4px 10px;border-radius:20px;font-size:0.75rem;font-weight:700;">⏳ Ekstraksi...</span>';
-
-        else if (doc.status.startsWith('error')) statusBadge = `<span style="background:var(--danger-light, #fee2e2);color:var(--danger-dark, #b91c1c);padding:4px 10px;border-radius:20px;font-size:0.75rem;font-weight:700;" title="${escHtml(doc.status)}">⚠️ Gagal</span>`;
-
-        else statusBadge = `<span style="background:var(--bg-hover, #f1f5f9);color:var(--text-secondary, #475569);padding:4px 10px;border-radius:20px;font-size:0.75rem;font-weight:700;">${doc.status.toUpperCase()}</span>`;
 
 
+    docs.forEach(doc => {
 
-        let actionsHtml = "";
-
-        if (doc.status === "ready" || doc.status.startsWith("error") || doc.status === "pending") {
-
-            actionsHtml = `
-
-                <div class="mt-2">
-
-                    <select id="select-bab-${doc.id}" class="form-select form-select-sm">
-
-                        <option value="">Memuat daftar bab...</option>
-
-                    </select>
-
-                </div>
-
-                <div class="d-flex gap-2 mt-2 flex-wrap">
-
-                    <button onclick="detectToc(${doc.id})" class="btn btn-success btn-sm">Deteksi Bab Otomatis</button>
-
-                    <button onclick="openTocEditor(${doc.id}, '${doc.filename}')" class="btn btn-outline-primary btn-sm">Edit Bab Manual</button>
-
-                </div>
-
-                <div class="d-flex gap-2 mt-2 align-items-center flex-wrap">
-
-                    <input type="number" id="start-${doc.id}" placeholder="Hal Awal" class="form-control form-control-sm" style="width:90px;">
-
-                    <input type="number" id="end-${doc.id}" placeholder="Hal Akhir" class="form-control form-control-sm" style="width:90px;">
-
-                    <button onclick="extractPages(${doc.id})" class="btn btn-primary btn-sm">Ekstrak</button>
-
-                    <button onclick="deleteDocument(${doc.id})" class="btn btn-outline-danger btn-sm ms-auto">Hapus</button>
-
-                </div>
-
-            `;
-
-        }
-
-        
+        const tableCount = (typeof doc.table_count === 'number') ? doc.table_count : null;
 
         listEl.innerHTML += `
-
             <div class="glass-panel p-3 mb-2">
-
                 <div class="d-flex justify-content-between gap-2 align-items-start flex-wrap">
-
-                    <div class="fw-semibold" style="word-break:break-all;">${doc.filename}</div>
-
+                    <div class="fw-semibold" style="word-break:break-all;">${escHtml(doc.filename || '-')}</div>
                     <div class="d-flex gap-1.5 align-items-center flex-wrap">
-
                         <span class="badge bg-primary-subtle text-primary border" style="font-size:0.75rem; font-weight:600;">Publikasi ${doc.year}</span>
-
-                        <span class="badge bg-light text-dark border" style="font-size:0.75rem; font-weight:600;">Data ${doc.year ? doc.year - 1 : '-'}</span>
-
-                        ${statusBadge}
-
+                        <span class="badge bg-light text-dark border" style="font-size:0.75rem; font-weight:600;">Data ${doc.data_year || (doc.year ? doc.year - 1 : '-')}</span>
+                        ${tableCount !== null ? `<span class="badge bg-secondary-subtle text-secondary border" style="font-size:0.75rem; font-weight:600;">${tableCount} Tabel</span>` : ''}
                     </div>
-
                 </div>
-
-                ${actionsHtml}
-
+                <div class="d-flex gap-2 mt-2 flex-wrap align-items-center">
+                    <button onclick="openTocEditor(${doc.id}, '${escHtml((doc.filename || '').replace(/'/g, "\\'"))}')" class="btn btn-outline-primary btn-sm"><i class="bi bi-list-nested"></i> Kelola Bab</button>
+                    <button onclick="openCreateTableModal(${doc.id})" class="btn btn-outline-success btn-sm"><i class="bi bi-plus-lg"></i> Tambah Tabel</button>
+                    <button onclick="navigate('tabel', document.getElementById('nav-tabel'))" class="btn btn-outline-secondary btn-sm"><i class="bi bi-table"></i> Lihat Tabel</button>
+                    <button onclick="deleteDocument(${doc.id})" class="btn btn-outline-danger btn-sm ms-auto"><i class="bi bi-trash"></i> Hapus</button>
+                </div>
             </div>
-
         `;
-
-    });
-
-    
-
-    // Kembalikan input user
-
-    for (const [id, val] of Object.entries(savedInputs)) {
-
-        const inp = document.getElementById(id);
-
-        if (inp) inp.value = val;
-
-    }
-
-
-
-    // Panggil fungsi pembuat dropdown bab dinamis
-
-    pdfDocs.forEach(doc => {
-
-        if (doc.status === "ready" || doc.status.startsWith("error") || doc.status === "pending") {
-
-            populateBabDropdown(doc.id);
-
-        }
 
     });
 

@@ -2556,7 +2556,7 @@ async function adminLogin() {
 
                 <div style="font-size: 0.83rem; color: ${isDark ? cssVar('--text-muted') || '#cbd5e1' : cssVar('--text-tertiary') || '#475569'}; margin-bottom: 18px; line-height: 1.5; padding: 0 10px;">
 
-                    Masukkan kredensial administrator untuk mengakses modul ekstraksi PDF, editor data tabel, dan manajemen basis data.
+                    Masukkan kredensial administrator untuk mengakses modul publikasi, editor data tabel, dan manajemen basis data.
 
                 </div>
 

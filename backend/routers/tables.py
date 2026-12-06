@@ -1,7 +1,5 @@
-import csv
 import io
 import logging
-import os
 import re
 from typing import Any
 
@@ -15,16 +13,12 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 from pydantic import BaseModel
 from routers.auth import log_activity, require_admin
-from services.table_service import (
-    get_safe_windows_path,
-    parse_csv_for_db,
-    sanitize_row_data,
-)
+from services.table_service import sanitize_row_data
 from sqlalchemy import func
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from pipeline import ENGLISH_ONLY_WORDS, INDO_SAFE_WORDS, deduplicate_columns
+from services.text_utils import ENGLISH_ONLY_WORDS, INDO_SAFE_WORDS, category_slug_for_table, deduplicate_columns
 
 logger = logging.getLogger(__name__)
 
@@ -84,7 +78,7 @@ def normalize_record_first_col(record: dict, headers: list):
 def get_table_snippet(table_id: int, response: Response, db: Session = Depends(get_db)):
     """Mengambil cuplikan singkat tabel untuk pratinjau di frontend."""
     response.headers["Cache-Control"] = "public, s-maxage=300, stale-while-revalidate=600"
-    table = db.query(models.ExtractedTable).filter(models.ExtractedTable.id == table_id).first()
+    table = db.query(models.DataTable).filter(models.DataTable.id == table_id).first()
     if not table:
         raise HTTPException(status_code=404, detail="Tabel tidak ditemukan")
     
@@ -137,10 +131,10 @@ def create_new_table(req: schemas.CreateTableRequest, db: Session = Depends(get_
     if years and years[0].lower() not in ["tahun", "year"]:
         years[0] = "tahun"
 
-    new_table = models.ExtractedTable(
+    new_table = models.DataTable(
         document_id=doc.id,
         table_name=req.table_name.strip(),
-        csv_path="",
+        source_path="",
         headers=headers,
         units=units,
         years=years
@@ -191,7 +185,7 @@ def create_new_table(req: schemas.CreateTableRequest, db: Session = Depends(get_
 @router.delete("/tables/{table_id}")
 def delete_single_table(table_id: int, db: Session = Depends(get_db), admin: dict = Depends(require_admin)):
     """Menghapus satu tabel beserta semua baris datanya dari database."""
-    table = db.query(models.ExtractedTable).filter(models.ExtractedTable.id == table_id).first()
+    table = db.query(models.DataTable).filter(models.DataTable.id == table_id).first()
     if not table:
         raise HTTPException(status_code=404, detail="Tabel tidak ditemukan")
     tname = table.table_name
@@ -205,7 +199,7 @@ def delete_single_table(table_id: int, db: Session = Depends(get_db), admin: dic
 @router.get("/tables/{table_id}/export_excel")
 def download_table_excel(table_id: int, db: Session = Depends(get_db)):
     """Mengunduh tabel sebagai file Excel (.xlsx) dengan format yang rapi."""
-    table = db.query(models.ExtractedTable).filter(models.ExtractedTable.id == table_id).first()
+    table = db.query(models.DataTable).filter(models.DataTable.id == table_id).first()
     if not table:
         raise HTTPException(status_code=404, detail="Tabel tidak ditemukan")
     
@@ -300,7 +294,7 @@ def download_table_excel(table_id: int, db: Session = Depends(get_db)):
 @router.get("/tables/{table_id}/csv")
 def download_table_csv(table_id: int, db: Session = Depends(get_db)):
     """Mengunduh tabel sebagai file CSV dengan BOM UTF-8."""
-    table = db.query(models.ExtractedTable).filter(models.ExtractedTable.id == table_id).first()
+    table = db.query(models.DataTable).filter(models.DataTable.id == table_id).first()
     if not table:
         raise HTTPException(status_code=404, detail="Tabel tidak ditemukan")
     
@@ -333,7 +327,7 @@ def download_table_csv(table_id: int, db: Session = Depends(get_db)):
 @router.get("/tables/{table_id}/csv_preview")
 def preview_table_csv(table_id: int, db: Session = Depends(get_db)):
     """Mengambil pratinjau seluruh data tabel dalam format CSV untuk editor."""
-    table = db.query(models.ExtractedTable).filter(models.ExtractedTable.id == table_id).first()
+    table = db.query(models.DataTable).filter(models.DataTable.id == table_id).first()
     if not table:
         raise HTTPException(status_code=404, detail="Tabel tidak ditemukan")
     
@@ -378,7 +372,7 @@ class CSVRowUpdate(BaseModel):
 @router.put("/tables/{table_id}/csv/row/{row_index}")
 def update_csv_row(table_id: int, row_index: int, payload: CSVRowUpdate, db: Session = Depends(get_db), admin: dict = Depends(require_admin)):
     """Memperbarui data baris tertentu pada tabel berdasarkan indeks."""
-    table = db.query(models.ExtractedTable).filter(models.ExtractedTable.id == table_id).first()
+    table = db.query(models.DataTable).filter(models.DataTable.id == table_id).first()
     if not table:
         raise HTTPException(status_code=404, detail="Tabel tidak ditemukan")
     headers = get_table_headers(db, table)
@@ -399,7 +393,7 @@ def update_csv_row(table_id: int, row_index: int, payload: CSVRowUpdate, db: Ses
 @router.delete("/tables/{table_id}/csv/row/{row_index}")
 def delete_csv_row(table_id: int, row_index: int, db: Session = Depends(get_db), admin: dict = Depends(require_admin)):
     """Menghapus baris tertentu dari tabel berdasarkan indeks."""
-    table = db.query(models.ExtractedTable).filter(models.ExtractedTable.id == table_id).first()
+    table = db.query(models.DataTable).filter(models.DataTable.id == table_id).first()
     if not table:
         raise HTTPException(status_code=404, detail="Tabel tidak ditemukan")
     
@@ -413,7 +407,7 @@ def delete_csv_row(table_id: int, row_index: int, db: Session = Depends(get_db),
 @router.post("/tables/{table_id}/csv/insert_row/{row_index}")
 def insert_csv_row(table_id: int, row_index: int, db: Session = Depends(get_db), admin: dict = Depends(require_admin)):
     """Menyisipkan baris kosong baru pada posisi indeks tertentu di tabel."""
-    table = db.query(models.ExtractedTable).filter(models.ExtractedTable.id == table_id).first()
+    table = db.query(models.DataTable).filter(models.DataTable.id == table_id).first()
     if not table:
         raise HTTPException(status_code=404, detail="Tabel tidak ditemukan")
     headers = get_table_headers(db, table)
@@ -448,7 +442,7 @@ class CSVColumnAdd(BaseModel):
 @router.post("/tables/{table_id}/csv/column")
 def add_csv_column(table_id: int, payload: CSVColumnAdd, db: Session = Depends(get_db), admin: dict = Depends(require_admin)):
     """Menambahkan kolom baru ke tabel pada posisi yang ditentukan."""
-    table = db.query(models.ExtractedTable).filter(models.ExtractedTable.id == table_id).first()
+    table = db.query(models.DataTable).filter(models.DataTable.id == table_id).first()
     if not table:
         raise HTTPException(status_code=404, detail="Tabel tidak ditemukan")
     
@@ -503,7 +497,7 @@ def add_csv_column(table_id: int, payload: CSVColumnAdd, db: Session = Depends(g
 @router.delete("/tables/{table_id}/csv/column/{col_index}")
 def delete_csv_column(table_id: int, col_index: int, db: Session = Depends(get_db), admin: dict = Depends(require_admin)):
     """Menghapus kolom tertentu dari tabel berdasarkan indeks."""
-    table = db.query(models.ExtractedTable).filter(models.ExtractedTable.id == table_id).first()
+    table = db.query(models.DataTable).filter(models.DataTable.id == table_id).first()
     if not table:
         raise HTTPException(status_code=404, detail="Tabel tidak ditemukan")
     
@@ -530,7 +524,7 @@ class TableRenamePayload(BaseModel):
 @router.put("/tables/{table_id}/rename")
 def rename_table(table_id: int, payload: TableRenamePayload, db: Session = Depends(get_db), admin: dict = Depends(require_admin)):
     """Mengganti nama tabel."""
-    table = db.query(models.ExtractedTable).filter(models.ExtractedTable.id == table_id).first()
+    table = db.query(models.DataTable).filter(models.DataTable.id == table_id).first()
     if not table:
         raise HTTPException(status_code=404, detail="Table not found")
     table.table_name = payload.new_name.strip()
@@ -544,7 +538,7 @@ class ColumnRenamePayload(BaseModel):
 @router.put("/tables/{table_id}/csv/rename_column")
 def rename_csv_column(table_id: int, payload: ColumnRenamePayload, db: Session = Depends(get_db), admin: dict = Depends(require_admin)):
     """Mengganti nama kolom pada tabel."""
-    table = db.query(models.ExtractedTable).filter(models.ExtractedTable.id == table_id).first()
+    table = db.query(models.DataTable).filter(models.DataTable.id == table_id).first()
     if not table:
         raise HTTPException(status_code=404, detail="Tabel tidak ditemukan")
     headers = get_table_headers(db, table)
@@ -581,7 +575,7 @@ class CSVSavePayload(BaseModel):
 @router.put("/tables/{table_id}/csv/save")
 def save_table_csv_all(table_id: int, payload: CSVSavePayload, db: Session = Depends(get_db), admin: dict = Depends(require_admin)):
     """Menyimpan seluruh data tabel (header, unit, tahun, baris) sekaligus."""
-    table = db.query(models.ExtractedTable).filter(models.ExtractedTable.id == table_id).first()
+    table = db.query(models.DataTable).filter(models.DataTable.id == table_id).first()
     if not table:
         raise HTTPException(status_code=404, detail="Tabel tidak ditemukan")
     
@@ -623,22 +617,8 @@ def save_table_csv_all(table_id: int, payload: CSVSavePayload, db: Session = Dep
             db.bulk_save_objects(table_rows_to_add)
         db.commit()
 
-        if table.csv_path:
-            try:
-                csv_path = get_safe_windows_path(table.csv_path)
-                os.makedirs(os.path.dirname(csv_path), exist_ok=True)
-                with open(csv_path, 'w', newline='', encoding='utf-8') as f:
-                    writer = csv.writer(f)
-                    writer.writerow(headers)
-                    writer.writerow(units)
-                    writer.writerow(years)
-                    for row_arr in payload.rows:
-                        writer.writerow(row_arr)
-            except (OSError, csv.Error) as e:
-                logger.warning(f"Gagal menyimpan file CSV ke disk: {e}")
-
         log_activity(db, "save_table", table.table_name or f"table_id={table_id}", {"rows": len(payload.rows), "table_id": table_id})
-        return {"message": "Data CSV berhasil disimpan"}
+        return {"message": "Data tabel berhasil disimpan"}
     except (SQLAlchemyError, OSError) as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -646,12 +626,12 @@ def save_table_csv_all(table_id: int, payload: CSVSavePayload, db: Session = Dep
 def admin_get_tables(db: Session = Depends(get_db), admin: dict = Depends(require_admin)):
     """Mengambil daftar semua tabel untuk panel admin beserta jumlah baris."""
     tables = db.query(
-        models.ExtractedTable.id, 
-        models.ExtractedTable.table_name, 
-        models.ExtractedTable.csv_path,
+        models.DataTable.id, 
+        models.DataTable.table_name, 
+        models.DataTable.source_path,
         models.Document.year,
         models.Document.filename
-    ).join(models.Document, models.ExtractedTable.document_id == models.Document.id).all()
+    ).join(models.Document, models.DataTable.document_id == models.Document.id).all()
     
     counts_query = db.query(models.TableRow.table_id, func.count(models.TableRow.id)).group_by(models.TableRow.table_id).all()
     counts_map = {t_id: count for t_id, count in counts_query}
@@ -664,7 +644,7 @@ def admin_get_tables(db: Session = Depends(get_db), admin: dict = Depends(requir
         result.append({
             "id": t.id,
             "table_name": table_name_str,
-            "csv_path": t.csv_path,
+            "source_path": t.source_path,
             "year": t.year,
             "db_rows": row_count,
             "document_name": t.filename,
@@ -693,19 +673,19 @@ def mark_all_database_anomalies_safe(db: Session = Depends(get_db), admin: dict 
     log_activity(db, "safe_all_anomaly", f"{count} baris ditandai aman")
     return {"message": "Semua data anomali di database berhasil ditandai aman."}
 
-@router.get("/admin/all-data-anomalies")
-def get_all_data_anomalies(db: Session = Depends(get_db), admin: dict = Depends(require_admin)):
-    """Mengambil semua baris yang ditandai sebagai anomali dari seluruh tabel."""
+@router.get("/admin/all-data-anomalies", operation_id="tables_all_data_anomalies")
+def get_all_data_anomalies_tables(db: Session = Depends(get_db), admin: dict = Depends(require_admin)):
+    """Mengambil semua baris yang ditandai sebagai anomali dari seluruh tabel (alias tabel)."""
     try:
         rows = db.query(
             models.TableRow,
-            models.ExtractedTable.table_name,
+            models.DataTable.table_name,
             models.Document.year,
             models.Document.filename
         ).join(
-            models.ExtractedTable, models.TableRow.table_id == models.ExtractedTable.id
+            models.DataTable, models.TableRow.table_id == models.DataTable.id
         ).join(
-            models.Document, models.ExtractedTable.document_id == models.Document.id
+            models.Document, models.DataTable.document_id == models.Document.id
         ).filter(
             models.TableRow.is_anomaly == True
         ).limit(100).all()
@@ -729,47 +709,17 @@ def get_all_data_anomalies(db: Session = Depends(get_db), admin: dict = Depends(
 
 
 # =====================================================================
-# RELOCATED FROM MAIN.PY (MODULAR ARCHITECTURE)
+# ARSIP DIMATIKAN — data kini murni dari database (table_rows),
+# bukan dari file CSV. Endpoint dipertahankan agar UI lama tidak pecah.
 # =====================================================================
 @router.post("/tables/{table_id}/load")
 def load_table_csv(table_id: int, db: Session = Depends(get_db), admin: dict = Depends(require_admin)):
-    """Memuat data dari file CSV ke database untuk tabel tertentu."""
-    table = db.query(models.ExtractedTable).filter(models.ExtractedTable.id == table_id).first()
+    """Arsip: data sudah di database, tidak ada file CSV yang dimuat."""
+    table = db.query(models.DataTable).filter(models.DataTable.id == table_id).first()
     if not table:
         raise HTTPException(status_code=404, detail="Table not found")
-    
-    # Hapus row yang sudah ada jika re-load
-    db.query(models.TableRow).filter(models.TableRow.table_id == table_id).delete()
-    
-    try:
-        safe_path = get_safe_windows_path(table.csv_path)
-        headers, records, units, years = parse_csv_for_db(safe_path)
-        
-        # Simpan metadata kolom langsung ke database
-        table.headers = headers
-        table.units = units
-        table.years = years
-        
-        anomaly_count = 0
-        for row_idx, record in enumerate(records):
-            normalize_record_first_col(record, headers)
-            is_anomaly = False
-            # Deteksi anomali: hanya tandai jika mengandung "?"
-            for val in record.values():
-                str_val = str(val).strip()
-                if "?" in str_val or str_val == "":
-                    is_anomaly = True
-                    break
-            
-            if is_anomaly:
-                anomaly_count += 1
-                
-            db_row = models.TableRow(table_id=table.id, data=record, is_anomaly=is_anomaly, sort_order=row_idx)
-            db.add(db_row)
-        db.commit()
-        return {"message": f"Loaded {len(records)} rows successfully. Found {anomaly_count} anomalies."}
-    except (SQLAlchemyError, OSError, csv.Error) as e:
-        raise HTTPException(status_code=500, detail=f"Error loading CSV: {e!s}")
+    count = db.query(models.TableRow).filter(models.TableRow.table_id == table_id).count()
+    return {"message": f"Data sudah di database ({count} baris). Muat ulang CSV dimatikan."}
 
 # ===== PENCARIAN TABEL =====
 @router.get("/tables/search")
@@ -778,30 +728,31 @@ def search_tables(
     year: int | None = None,
     document_id: int | None = None,
     bab: int | None = None,
+    kategori: str | None = None,
     limit: int = 50,
     db: Session = Depends(get_db)
 ):
-    """Search tables by keyword or numbering. Supports document_id and bab filters."""
+    """Search tables by keyword or numbering. Supports document_id, bab, and kategori filters."""
     try:
         query = db.query(
-            models.ExtractedTable,
+            models.DataTable,
             models.Document.year,
             models.Document.filename
         ).join(
             models.Document,
-            models.ExtractedTable.document_id == models.Document.id
+            models.DataTable.document_id == models.Document.id
         )
 
         if document_id:
-            query = query.filter(models.ExtractedTable.document_id == document_id)
+            query = query.filter(models.DataTable.document_id == document_id)
 
         if bab is not None:
             query = query.filter(
-                (models.ExtractedTable.table_name.ilike(f"Tabel {bab}.%")) |
-                (models.ExtractedTable.table_name.ilike(f"Tabel_{bab}.%")) |
-                (models.ExtractedTable.table_name.ilike(f"{bab}.%")) |
-                (models.ExtractedTable.table_name.ilike(f"Tabel {bab}-%")) |
-                (models.ExtractedTable.table_name.ilike(f"Tabel_{bab}-%"))
+                (models.DataTable.table_name.ilike(f"Tabel {bab}.%")) |
+                (models.DataTable.table_name.ilike(f"Tabel_{bab}.%")) |
+                (models.DataTable.table_name.ilike(f"{bab}.%")) |
+                (models.DataTable.table_name.ilike(f"Tabel {bab}-%")) |
+                (models.DataTable.table_name.ilike(f"Tabel_{bab}-%"))
             )
 
         if q:
@@ -812,19 +763,19 @@ def search_tables(
             # If search term is a number/dot pattern, e.g. "2.1.1" or "2"
             if re.match(r'^[\d.]+$', kw_clean):
                 query = query.filter(
-                    (models.ExtractedTable.table_name.ilike(f"Tabel {kw_clean}%")) |
-                    (models.ExtractedTable.table_name.ilike(f"Tabel_{kw_clean}%")) |
-                    (models.ExtractedTable.table_name.ilike(f"%{kw_clean}%"))
+                    (models.DataTable.table_name.ilike(f"Tabel {kw_clean}%")) |
+                    (models.DataTable.table_name.ilike(f"Tabel_{kw_clean}%")) |
+                    (models.DataTable.table_name.ilike(f"%{kw_clean}%"))
                 )
             else:
                 query = query.filter(
-                    models.ExtractedTable.table_name.ilike(f"%{kw}%")
+                    models.DataTable.table_name.ilike(f"%{kw}%")
                 )
 
         if year:
             query = query.filter(models.Document.year == year)
 
-        results = query.order_by(models.ExtractedTable.id).limit(limit).all()
+        results = query.order_by(models.DataTable.id).limit(limit * 4 if kategori else limit).all()
 
         tables_out = []
         for t, doc_year, doc_name in results:
@@ -834,14 +785,20 @@ def search_tables(
             # Extract chapter number safely
             m = re.search(r'Tabel[\s_]*(\d+)', table_name_str, re.IGNORECASE)
             bab_num = int(m.group(1)) if m else None
+            cat_slug = category_slug_for_table(table_name_str)
+            if kategori and cat_slug != kategori:
+                continue
             tables_out.append({
                 "id": t.id,
                 "table_name": table_name_str,
                 "document_id": t.document_id,
                 "document_year": doc_year,
                 "document_name": doc_name,
-                "bab_num": bab_num
+                "bab_num": bab_num,
+                "category_slug": cat_slug,
             })
+            if len(tables_out) >= limit:
+                break
 
         return {"tables": tables_out, "total": len(tables_out)}
     except SQLAlchemyError as e:
@@ -851,7 +808,7 @@ def search_tables(
 @router.get("/tables/{table_id}")
 def get_table_info(table_id: int, db: Session = Depends(get_db)):
     """Get table basic info including whether DB data exists."""
-    table = db.query(models.ExtractedTable).filter(models.ExtractedTable.id == table_id).first()
+    table = db.query(models.DataTable).filter(models.DataTable.id == table_id).first()
     if not table:
         raise HTTPException(404, "Table not found")
     doc = db.query(models.Document).filter(models.Document.id == table.document_id).first()
@@ -859,7 +816,7 @@ def get_table_info(table_id: int, db: Session = Depends(get_db)):
     return {
         "id": table.id,
         "table_name": table.table_name or "",
-        "csv_path": table.csv_path or "",
+        "source_path": table.source_path or "",
         "document_id": table.document_id,
         "document_name": doc.filename if doc else "",
         "document_year": doc.year if doc else None,
@@ -888,7 +845,7 @@ def save_db_rows(table_id: int, payload: dict, db: Session = Depends(get_db), ad
 def get_table_data(table_id: int, response: Response, db: Session = Depends(get_db)):
     """Mengambil data lengkap tabel beserta metadata header, unit, tahun, dan tipe kolom."""
     response.headers["Cache-Control"] = "public, s-maxage=120, stale-while-revalidate=300"
-    table = db.query(models.ExtractedTable).filter(models.ExtractedTable.id == table_id).first()
+    table = db.query(models.DataTable).filter(models.DataTable.id == table_id).first()
     rows = db.query(models.TableRow).filter(models.TableRow.table_id == table_id).order_by(models.TableRow.sort_order.asc(), models.TableRow.id.asc()).all()
     
     headers = get_table_headers(db, table)
@@ -1002,12 +959,12 @@ def get_clean_table_name(table_name: str) -> str:
 @router.get("/tables/{table_id}/neighbors")
 def get_table_neighbors(table_id: int, db: Session = Depends(get_db)):
     """Get next and previous table IDs within the same document."""
-    table = db.query(models.ExtractedTable).filter(models.ExtractedTable.id == table_id).first()
+    table = db.query(models.DataTable).filter(models.DataTable.id == table_id).first()
     if not table:
         raise HTTPException(404, "Table not found")
     
-    siblings = db.query(models.ExtractedTable).filter(
-        models.ExtractedTable.document_id == table.document_id
+    siblings = db.query(models.DataTable).filter(
+        models.DataTable.document_id == table.document_id
     ).all()
     
     def natural_sort_key(t):

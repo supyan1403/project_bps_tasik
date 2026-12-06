@@ -1402,20 +1402,6 @@ document.addEventListener("DOMContentLoaded", async () => {
         }, 30000);
     }
 
-    
-
-    setupDropZone('pdf-drop-zone', 'pdf-file', (file) => {
-
-        const dt = new DataTransfer(); dt.items.add(file); document.getElementById('pdf-file').files = dt.files;
-
-        const txt = document.getElementById('pdf-drop-text');
-
-        if (txt) txt.innerHTML = `<i class="bi bi-file-earmark-pdf" style="font-size:1.4rem;"></i><br><strong>${escHtml(file.name)}</strong>`;
-
-    });
-
-
-
     __excelDragFiles = [];
 
     setupDropZone('excel-drop-zone', 'import-file', (filesList) => {
@@ -1498,86 +1484,6 @@ document.addEventListener("DOMContentLoaded", async () => {
 
 
 
-    document.getElementById("upload-form").addEventListener("submit", async (e) => {
-
-        e.preventDefault();
-
-        const formData = new FormData(e.target);
-
-        const btn = e.target.querySelector('button[type="submit"]');
-
-        btn.disabled = true;
-
-        const pdfBar = document.getElementById('pdf-upload-bar');
-
-        const pdfProgress = document.getElementById('pdf-upload-progress');
-
-        const pdfStatus = document.getElementById('pdf-upload-status');
-
-        if (pdfProgress) pdfProgress.style.display = 'block';
-
-        if (pdfBar) { pdfBar.style.width = '0%'; pdfBar.classList.add('progress-bar-animated'); pdfBar.classList.remove('bg-success','bg-danger'); }
-
-        if (pdfStatus) pdfStatus.textContent = 'Mengunggah...';
-
-
-
-        Swal.fire({ title: 'Mengunggah PDF...', text: 'Mohon tunggu sebentar', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
-
-
-
-        try {
-
-            const res = await uploadWithProgress(`${API_BASE}/documents`, formData, pdfBar, pdfStatus);
-
-            Swal.close();
-
-            if (res.ok) {
-
-                const doc = await res.json();
-
-                await loadDocuments();
-
-                await populateDocumentList();
-                notifyDataChange('document');
-
-                Swal.fire("Berhasil", "Upload sukses! Silakan masukkan rentang halaman lalu klik Ekstrak.", "success");
-
-                document.getElementById('pdf-file').value = '';
-
-                const txt = document.getElementById('pdf-drop-text');
-
-                if (txt) txt.innerHTML = '<i class="bi bi-cloud-arrow-up" style="font-size:1.4rem;"></i><br>Seret & lepas PDF di sini, atau klik untuk pilih file';
-
-                if (pdfProgress) pdfProgress.style.display = 'none';
-
-            } else {
-
-                showToast("error", "Gagal", "Gagal mengunggah PDF.");
-
-                if (pdfStatus) pdfStatus.textContent = 'Gagal';
-
-                if (pdfBar) { pdfBar.classList.remove('progress-bar-animated'); pdfBar.classList.add('bg-danger'); }
-
-            }
-
-        } catch (err) {
-
-            Swal.close();
-
-            showToast("error", "Gagal", "Terjadi kesalahan upload.");
-
-            if (pdfStatus) pdfStatus.textContent = 'Error';
-
-        } finally {
-
-            btn.textContent = "Upload & Proses";
-
-            btn.disabled = false;
-
-        }
-
-    });
 
 });
 

@@ -19,11 +19,11 @@ class DocumentOut(DocumentBase):
     table_count: int | None = 0
     model_config = {"from_attributes": True}
 
-class ExtractedTableOut(BaseModel):
+class DataTableOut(BaseModel):
     id: int
     document_id: int
     table_name: str
-    csv_path: str
+    source_path: str
     has_db_data: bool = False
     model_config = {"from_attributes": True}
 

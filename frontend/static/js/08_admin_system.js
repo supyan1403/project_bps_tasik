@@ -5952,7 +5952,7 @@ function openSettingsModal(tabName = 'shortcuts') {
 
         roleTitle.textContent = isAdmin ? 'Admin SIPEDAS' : 'Operator SIPEDAS';
 
-        roleDesc.textContent = isAdmin ? 'Akses Penuh Pengelolaan, Ekstraksi, & Database' : 'Mode Akses Standar Diseminasi & Analisis Data';
+        roleDesc.textContent = isAdmin ? 'Akses Penuh Pengelolaan & Database' : 'Mode Akses Standar Diseminasi & Analisis Data';
 
     }
 
@@ -6577,7 +6577,6 @@ function openCreateDocModal(fromCreateTable = false) {
     if (filenameInput) filenameInput.value = `Kabupaten Tasikmalaya Dalam Angka ${initialYr}`;
 
     onDocYearChange();
-    setDocCreationMode('empty');
 
     if (fromCreateTable) {
         const tableModalEl = document.getElementById('modal-create-table');
@@ -6618,53 +6617,14 @@ function quickSetDocTitle(prefix) {
     }
 }
 
-function setDocCreationMode(mode) {
-    const emptyBox = document.getElementById('doc-mode-box-empty');
-    const pdfBox = document.getElementById('doc-mode-box-pdf');
-    const pdfRadio = document.getElementById('doc-mode-pdf');
-    const emptyRadio = document.getElementById('doc-mode-empty');
-    const pdfContainer = document.getElementById('create-doc-pdf-container');
-
-    if (mode === 'pdf') {
-        if (pdfRadio) pdfRadio.checked = true;
-        if (pdfBox) {
-            pdfBox.classList.add('active');
-            pdfBox.classList.remove('border-primary');
-            pdfBox.style.backgroundColor = '';
-        }
-        if (emptyBox) {
-            emptyBox.classList.remove('active');
-            emptyBox.classList.remove('border-primary');
-            emptyBox.style.backgroundColor = '';
-        }
-        if (pdfContainer) pdfContainer.style.display = 'block';
-    } else {
-        if (emptyRadio) emptyRadio.checked = true;
-        if (emptyBox) {
-            emptyBox.classList.add('active');
-            emptyBox.classList.remove('border-primary');
-            emptyBox.style.backgroundColor = '';
-        }
-        if (pdfBox) {
-            pdfBox.classList.remove('active');
-            pdfBox.classList.remove('border-primary');
-            pdfBox.style.backgroundColor = '';
-        }
-        if (pdfContainer) pdfContainer.style.display = 'none';
-    }
-}
-
 async function submitCreateDoc() {
     const yearInput = document.getElementById('create-doc-year');
     const dataYearInput = document.getElementById('create-doc-data-year');
     const filenameInput = document.getElementById('create-doc-filename');
-    const pdfRadio = document.getElementById('doc-mode-pdf');
-    const fileInput = document.getElementById('create-doc-file');
 
     const year = yearInput ? parseInt(yearInput.value) : null;
     const dataYear = dataYearInput && dataYearInput.value ? parseInt(dataYearInput.value) : (year ? year - 1 : null);
     const filename = filenameInput ? filenameInput.value.trim() : '';
-    const isPdfMode = pdfRadio ? pdfRadio.checked : false;
 
     if (!year || isNaN(year)) {
         showToast('warning', 'Peringatan', 'Silakan masukkan tahun publikasi!');
@@ -6684,11 +6644,6 @@ async function submitCreateDoc() {
         return;
     }
 
-    if (isPdfMode && (!fileInput || !fileInput.files || fileInput.files.length === 0)) {
-        showToast('warning', 'Peringatan', 'Silakan pilih berkas PDF publikasi yang ingin diunggah!');
-        return;
-    }
-
     Swal.fire({
         title: 'Mendaftarkan Publikasi...',
         text: 'Membuat buku publikasi dan menyiapkan ruang basis data.',
@@ -6699,41 +6654,23 @@ async function submitCreateDoc() {
     try {
         let createdDoc = null;
 
-        if (isPdfMode) {
-            const formData = new FormData();
-            formData.append('year', year);
-            if (dataYear) formData.append('data_year', dataYear);
-            formData.append('file', fileInput.files[0]);
+        const payload = {
+            filename: filename,
+            year: year,
+            data_year: dataYear
+        };
 
-            const res = await fetch(`${API_BASE}/documents`, {
-                method: 'POST',
-                body: formData
-            });
+        const res = await fetch(`${API_BASE}/documents/create`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
 
-            if (!res.ok) {
-                const err = await res.json();
-                throw new Error(err.detail || 'Gagal mengunggah dan membuat publikasi.');
-            }
-            createdDoc = await res.json();
-        } else {
-            const payload = {
-                filename: filename,
-                year: year,
-                data_year: dataYear
-            };
-
-            const res = await fetch(`${API_BASE}/documents/create`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
-            });
-
-            if (!res.ok) {
-                const err = await res.json();
-                throw new Error(err.detail || 'Gagal membuat publikasi baru.');
-            }
-            createdDoc = await res.json();
+        if (!res.ok) {
+            const err = await res.json();
+            throw new Error(err.detail || 'Gagal membuat publikasi baru.');
         }
+        createdDoc = await res.json();
 
         // Tutup modal create doc
         const modalEl = document.getElementById('modal-create-doc');

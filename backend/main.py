@@ -32,14 +32,17 @@ except SQLAlchemyError as e:
 # ===== MIGRASI KOLOM BARU (idempoten) =====
 def migrate_db_columns():
     """Tambahkan kolom baru ke tabel yang sudah ada tanpa menghapus data.
-    Diperlukan karena create_all tidak menambah kolom ke tabel SQLite lama
-    (headers/units/years di extracted_tables, sort_order di table_rows)."""
+    Diperlukan karena create_all tidak menambah kolom ke tabel lama
+    (headers/units/years di data_tables, sort_order di table_rows)."""
     inspector = inspect(engine)
     with engine.begin() as conn:
-        existing_et = {c["name"] for c in inspector.get_columns("extracted_tables")}
+        existing_docs = {c["name"] for c in inspector.get_columns("documents")}
+        if "data_year" not in existing_docs:
+            conn.execute(text("ALTER TABLE documents ADD COLUMN data_year INTEGER"))
+        existing_dt = {c["name"] for c in inspector.get_columns("data_tables")}
         for col, coltype in [("headers", "JSON"), ("units", "JSON"), ("years", "JSON")]:
-            if col not in existing_et:
-                conn.execute(text(f"ALTER TABLE extracted_tables ADD COLUMN {col} {coltype}"))
+            if col not in existing_dt:
+                conn.execute(text(f"ALTER TABLE data_tables ADD COLUMN {col} {coltype}"))
         existing_tr = {c["name"] for c in inspector.get_columns("table_rows")}
         if "sort_order" not in existing_tr:
             conn.execute(text("ALTER TABLE table_rows ADD COLUMN sort_order INTEGER"))
@@ -97,10 +100,6 @@ async def lifespan(app: FastAPI):
         _db.close()
     except (SQLAlchemyError, RuntimeError) as _e:
         logger.warning(f"Gagal membersihkan sesi kedaluwarsa: {_e}")
-    try:
-        reset_stuck_extractions()
-    except (SQLAlchemyError, RuntimeError) as _e:
-        logger.warning(f"Gagal mereset status ekstraksi: {_e}")
     yield
 
 # Konsisten dengan database.py & auth.py: SIPEDAS_DOMAIN terisi = produksi.
@@ -108,25 +107,13 @@ _PROD_DOMAIN = os.environ.get("SIPEDAS_DOMAIN", "")
 _IS_PRODUCTION = bool(_PROD_DOMAIN)
 
 app = FastAPI(
-    title="BPS Extraction Dashboard API",
+    title="SIPEDAS Portal Data API",
     lifespan=lifespan,
     # Skema API lengkap hanya untuk pengembangan lokal; di produksi 404.
     docs_url=None if _IS_PRODUCTION else "/docs",
     redoc_url=None if _IS_PRODUCTION else "/redoc",
     openapi_url=None if _IS_PRODUCTION else "/openapi.json",
 )
-
-def reset_stuck_extractions():
-    """Reset status ekstraksi yang terhenti menjadi ready."""
-    db = next(get_db())
-    try:
-        stuck_docs = db.query(models.Document).filter(models.Document.status.like("extracting%")).all()
-        for doc in stuck_docs:
-            doc.status = "ready"
-        db.commit()
-        print(f"Reset {len(stuck_docs)} stuck document extraction status(es) to ready.")
-    except SQLAlchemyError as e:
-        print(f"Gagal me-reset status ekstraksi terhenti: {e}")
 
 if _PROD_DOMAIN:
     _CORS_ORIGINS = [f"https://{_PROD_DOMAIN}", f"http://{_PROD_DOMAIN}"]
@@ -172,6 +159,7 @@ async def add_security_headers(request: Request, call_next):
 # Key: "maintenance_mode" = "1"|"0", "maintenance_end" = ISO timestamp
 # Auto-disable saat maintenance_end lewat.
 # Admin yang sudah login tetap bisa akses selama maintenance.
+# Halaman maintenance memakai template statis (bukan vanilla app).
 # =====================================================================
 
 _maintenance_cache = {"active": False, "end": "", "ts": 0}
@@ -291,19 +279,21 @@ async def maintenance_middleware(request: Request, call_next):
 # =====================================================================
 @app.exception_handler(404)
 async def not_found_handler(request: Request, exc):
-    """Tangani error 404 not found."""
-    path = request.url.path
-    if path.startswith("/api/"):
+    """Tangani error 404: API -> JSON, halaman -> 404.html."""
+    if request.url.path.startswith("/api/"):
         return JSONResponse(status_code=404, content={"detail": "Endpoint tidak ditemukan."})
     return templates.TemplateResponse(request=request, name="404.html", status_code=404)
+
 
 @app.exception_handler(500)
 async def internal_error_handler(request: Request, exc):
     """Tangani error 500 internal server error."""
-    path = request.url.path
-    if path.startswith("/api/"):
+    if request.url.path.startswith("/api/"):
         return JSONResponse(status_code=500, content={"detail": "Terjadi kesalahan internal server. Silakan coba lagi."})
-    return templates.TemplateResponse(request=request, name="500.html", status_code=500)
+    if os.path.exists(os.path.join(TEMPLATES_DIR, "500.html")):
+        return templates.TemplateResponse(request=request, name="500.html", status_code=500)
+    return JSONResponse(status_code=500, content={"detail": "Terjadi kesalahan internal server. Silakan coba lagi."})
+
 
 @app.exception_handler(502)
 async def bad_gateway_handler(request: Request, exc):
@@ -311,7 +301,10 @@ async def bad_gateway_handler(request: Request, exc):
     path = request.url.path
     if path.startswith("/api/"):
         return JSONResponse(status_code=502, content={"detail": "Layanan sedang memuat ulang. Silakan coba lagi."})
-    return templates.TemplateResponse(request=request, name="502.html", status_code=502)
+    if os.path.exists(os.path.join(TEMPLATES_DIR, "502.html")):
+        return templates.TemplateResponse(request=request, name="502.html", status_code=502)
+    return JSONResponse(status_code=502, content={"detail": "Layanan sedang memuat ulang. Silakan coba lagi."})
+
 
 @app.exception_handler(Exception)
 async def general_exception_handler(request: Request, exc):
@@ -320,7 +313,9 @@ async def general_exception_handler(request: Request, exc):
     path = request.url.path
     if path.startswith("/api/"):
         return JSONResponse(status_code=500, content={"detail": "Terjadi kesalahan tidak terduga. Silakan coba lagi."})
-    return templates.TemplateResponse(request=request, name="500.html", status_code=500)
+    if os.path.exists(os.path.join(TEMPLATES_DIR, "500.html")):
+        return templates.TemplateResponse(request=request, name="500.html", status_code=500)
+    return JSONResponse(status_code=500, content={"detail": "Terjadi kesalahan internal server. Silakan coba lagi."})
 
 _BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 _FRONTEND_DIR = os.path.abspath(os.path.join(_BASE_DIR, "..", "frontend"))
@@ -332,71 +327,124 @@ TEMPLATES_DIR = os.path.join(_FRONTEND_DIR, "templates") if os.path.exists(os.pa
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 templates = Jinja2Templates(directory=TEMPLATES_DIR)
 
+# Modul halaman valid — dipakai untuk normalisasi URL lama /app/<modul>
+# kembali ke aplikasi vanilla (navigasi antar-halaman dilakukan di klien).
+APP_PAGES = ("dashboard", "publikasi", "import", "tabel", "editor", "timeseries", "admin", "sistem")
+
 
 # =====================================================================
 # DIREKTORI PENYIMPANAN
-# CSV hasil ekstraksi dan PDF upload disimpan di luar folder project
-# agar tidak mengotori direktori kode sumber.
-# Lokasi: ~/BPS_Data/ (Linux/Mac) atau C:\Users\[user]\BPS_Data\ (Windows)
-# Di Vercel filesystem read-only kecuali /tmp — pakai /tmp agar tidak OSError.
+# Portal data: tidak lagi memakai folder upload/ekstrak PDF.
+# Hanya BACKUP_DIR untuk backup .sql (di dalam project).
 # =====================================================================
-if os.environ.get("VERCEL"):
-    _BPS_DATA_ROOT = "/tmp/BPS_Data"
-else:
-    _BPS_DATA_ROOT = os.path.join(os.path.expanduser("~"), "BPS_Data")
-UPLOAD_DIR = os.path.join(_BPS_DATA_ROOT, "uploads")
-EXTRACT_DIR = os.path.join(_BPS_DATA_ROOT, "hasil_ekstraksi_web")
-
-# Backup database .sql disimpan di folder backups/ dalam project (di luar hasil_ekstraksi_web)
+# Backup database .sql disimpan di folder backups/ dalam project
 if os.environ.get("VERCEL"):
     BACKUP_DIR = "/tmp/backups"
 else:
     BACKUP_DIR = os.path.abspath(os.path.join(_BASE_DIR, "..", "backups"))
 
 try:
-    os.makedirs(UPLOAD_DIR, exist_ok=True)
-    os.makedirs(EXTRACT_DIR, exist_ok=True)
     os.makedirs(BACKUP_DIR, exist_ok=True)
 except OSError as _e:
-    logger.warning(f"Gagal membuat direktori penyimpanan: {_e}")
+    logger.warning(f"Gagal membuat direktori backup: {_e}")
+
+def _current_role_from_request(request: Request, db: Session) -> str:
+    try:
+        session_id = request.cookies.get("sipedas_session")
+        if session_id:
+            sess = db.query(models.UserSession).filter(models.UserSession.id == session_id).first()
+            if sess and sess.role == "admin":
+                return "admin"
+    except Exception:
+        logger.warning("Gagal cek role sesi (DB mungkin mati) — anggap pegawai", exc_info=True)
+    return "pegawai"
+
+
+def _is_admin_session(request: Request) -> bool:
+    """Cek sesi admin tanpa Depends(get_db) — gagal DB = bukan admin, bukan 500."""
+    session_id = request.cookies.get("sipedas_session")
+    if not session_id:
+        return False
+    db = None
+    try:
+        db = SessionLocal()
+        sess = db.query(models.UserSession).filter(models.UserSession.id == session_id).first()
+        return bool(sess and sess.role == "admin")
+    except Exception:
+        logger.warning("Gagal cek sesi admin (DB mungkin mati)", exc_info=True)
+        return False
+    finally:
+        try:
+            if db is not None:
+                db.close()
+        except Exception:
+            pass
+
 
 @app.get("/")
-def read_root(request: Request, db: Session = Depends(get_db)):
+def read_root(request: Request):
     """Halaman landing — wajib untuk semua pengunjung, kecuali admin yang sudah login.
 
-    Tidak ada cookie penanda sama sekali: `/` selalu menyajikan landing sehingga
-    perilakunya deterministik di perangkat mana pun. Admin dengan sesi valid
-    (`sipedas_session`) langsung diarahkan ke `/app`; `/?landing=1` tetap
-    memaksa landing bahkan untuk admin.
+    Ini tampilan publik (vanilla) yang deterministik: `/` selalu menyajikan
+    landing. Admin dengan sesi valid (`sipedas_session`) langsung diarahkan
+    ke `/app`; `/?landing=1` tetap memaksa landing bahkan untuk admin.
+    Tanpa Depends(get_db): DB mati tidak boleh jadi 500 di halaman publik.
     """
     force_landing = request.query_params.get("landing") == "1"
 
-    if not force_landing:
-        session_id = request.cookies.get("sipedas_session")
-        if session_id:
-            sess = db.query(models.UserSession).filter(
-                models.UserSession.id == session_id
-            ).first()
-            if sess and sess.role == "admin":
-                return RedirectResponse(url="/app", status_code=302)
+    if not force_landing and _is_admin_session(request):
+        return RedirectResponse(url="/app", status_code=302)
+
+    stats = None
+    hero_geo = None
+    hero_map = None
+    db = None
+    try:
+        db = SessionLocal()
+        stats = landing_overview(db)
+        hero_geo = landing_hero_geo(db)
+        hero_map = landing_map_svg(db)
+    except Exception:
+        logger.warning("Gagal memuat ringkasan landing (DB mungkin mati)", exc_info=True)
+    finally:
+        try:
+            if db is not None:
+                db.close()
+        except Exception:
+            pass
 
     response = templates.TemplateResponse(
         request=request,
         name="landing.html",
-        context={"stats": landing_overview(db)}
+        context={"stats": stats, "hero_geo": hero_geo, "hero_map": hero_map}
     )
     response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
     return response
 
-@app.get("/app")
-def read_app(request: Request, db: Session = Depends(get_db)):
-    """Dashboard aplikasi SIPEDAS berdasarkan role pengguna (tanpa login untuk pegawai)."""
-    role = "pegawai"
-    session_id = request.cookies.get("sipedas_session")
-    if session_id:
-        sess = db.query(models.UserSession).filter(models.UserSession.id == session_id).first()
-        if sess and sess.role == "admin":
-            role = "admin"
+@app.get("/landing", include_in_schema=False)
+def landing_alias():
+    """Alias kanonis: /landing selalu 301 ke /."""
+    return RedirectResponse(url="/", status_code=301)
+
+
+@app.get("/beranda", include_in_schema=False)
+def beranda_alias():
+    """Alias kanonis: /beranda selalu 301 ke /."""
+    return RedirectResponse(url="/", status_code=301)
+
+
+# Modul halaman valid — URL lama /app/<modul> dinormalisasi ke /app
+# (aplikasi vanilla tetap satu dokumen, navigasi modul dilakukan di klien).
+
+
+@app.get("/app", include_in_schema=False)
+def read_app_root(request: Request):
+    """Sajikan aplikasi vanilla (index.html) untuk semua role.
+
+    Role awal disisipkan server (`initial_role`) agar sidebar tidak berkedip;
+    tanpa Depends(get_db): DB mati tidak boleh jadi 500 di halaman app.
+    """
+    role = "admin" if _is_admin_session(request) else "pegawai"
     is_sidebar_collapsed = request.cookies.get("sipedas_sidebar_collapsed") == "true"
     response = templates.TemplateResponse(
         request=request,
@@ -406,14 +454,37 @@ def read_app(request: Request, db: Session = Depends(get_db)):
     response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
     return response
 
+
+@app.get("/app/", include_in_schema=False)
+def read_app_slash(request: Request):
+    """Normalisasi trailing slash /app/ -> /app."""
+    query = f"?{request.url.query}" if request.url.query else ""
+    return RedirectResponse(url=f"/app{query}", status_code=301)
+
+
+@app.get("/app/{page}", include_in_schema=False)
+def read_app_page(page: str, request: Request):
+    """URL lama per-modul (/app/timeseries) diarahkan ke aplikasi vanilla.
+
+    Query asli (mis. ?kategori=..., tab, id tabel) tetap diteruskan agar
+    tautan lama tidak kehilangan konteks.
+    """
+    if page not in APP_PAGES:
+        return templates.TemplateResponse(request=request, name="404.html", status_code=404)
+    query = f"?{request.url.query}" if request.url.query else ""
+    return RedirectResponse(url=f"/app{query}", status_code=302)
+
 @app.get("/login")
-def login_page(request: Request, db: Session = Depends(get_db)):
-    """Tampilkan halaman login admin."""
-    session_id = request.cookies.get("sipedas_session")
-    if session_id:
-        sess = db.query(models.UserSession).filter(models.UserSession.id == session_id).first()
-        if sess and sess.role == "admin":
-            return RedirectResponse(url="/app", status_code=303)
+def login_page(request: Request):
+    """Tampilkan halaman login admin (vanilla).
+
+    Tanpa Depends(get_db): DB mati tidak boleh jadi 500 di halaman publik.
+    """
+    requested_next = request.query_params.get("next") or ""
+    safe_next = "/app" if requested_next.startswith("/app") else ""
+
+    if _is_admin_session(request):
+        return RedirectResponse(url=safe_next or "/app", status_code=303)
 
     # Tautan "Kembali" mengikuti halaman asal: dari "/" kembali ke "/",
     # dari "/app" kembali ke "/app". Referrer kosong atau lintas origin
@@ -422,7 +493,6 @@ def login_page(request: Request, db: Session = Depends(get_db)):
     referer = request.headers.get("referer") or ""
     if referer:
         parts = urlsplit(referer)
-        # Referer tanpa path ("origin-only") dianggap halaman "/".
         ref_path = parts.path or "/"
         if parts.netloc == request.url.netloc and ref_path in ("/", "/app"):
             back_href = ref_path + (f"?{parts.query}" if parts.query else "")
@@ -445,8 +515,8 @@ def get_favicon():
 
 @app.get("/robots.txt", include_in_schema=False)
 def get_robots_txt():
-    """Sajikan file robots.txt untuk crawler."""
-    content = "User-agent: *\nDisallow: /api/\nAllow: /\n"
+    """Sajikan file robots.txt untuk crawler: landing boleh, area internal tutup."""
+    content = "User-agent: *\nDisallow: /api/\nDisallow: /app/\nDisallow: /login\nAllow: /\n"
     return Response(content=content, media_type="text/plain")
 
 @app.get("/health", include_in_schema=False)
@@ -486,7 +556,7 @@ from routers.auth import router as auth_router
 from routers.documents import router as documents_router
 from routers.import_excel import router as import_excel_router
 from routers.master_data import router as master_data_router
-from routers.stats import landing_overview
+from routers.stats import landing_overview, landing_hero_geo, landing_map_svg
 from routers.stats import router as stats_router
 from routers.tables import router as tables_router
 from routers.timeseries import router as timeseries_router
@@ -502,12 +572,16 @@ app.include_router(master_data_router)
 app.include_router(import_excel_router)
 
 # =====================================================================
-# CATCH-ALL ROUTE — SPA fallback untuk URL yang tidak dikenali
+# CATCH-ALL ROUTE — URL yang tidak dikenali ditangani sebagai 404.
+# Dikecualikan: /docs, /redoc, /openapi.json agar tetap 404 saat
+# dokumentasi dimatikan di produksi (SIPEDAS_DOMAIN terisi).
 # =====================================================================
 @app.get("/{path:path}")
 def catch_all(request: Request, path: str):
     """Tangani semua URL yang tidak dikenali sebagai 404."""
     if path.startswith("api/"):
+        raise HTTPException(status_code=404, detail="Endpoint tidak ditemukan.")
+    if path in ("docs", "redoc", "openapi.json"):
         raise HTTPException(status_code=404, detail="Endpoint tidak ditemukan.")
     return templates.TemplateResponse(request=request, name="404.html", status_code=404)
 

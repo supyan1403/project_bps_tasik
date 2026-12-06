@@ -173,12 +173,12 @@ def get_column_usage(column_name: str, db: Session = Depends(get_db)):
     """Mencari tabel yang menggunakan kolom tertentu."""
     target = column_name.lower().strip()
     tables = db.query(
-        models.ExtractedTable,
+        models.DataTable,
         models.Document.year,
         models.Document.filename
     ).join(
         models.Document,
-        models.ExtractedTable.document_id == models.Document.id
+        models.DataTable.document_id == models.Document.id
     ).all()
     
     matching_tables = []
@@ -210,12 +210,12 @@ def search_columns_global(q: str = "", limit_headers: int = 50, limit_tables: in
     master_unit_map = _get_master_col_unit_map()
 
     tables_with_docs = db.query(
-        models.ExtractedTable,
+        models.DataTable,
         models.Document.year,
         models.Document.filename
     ).join(
         models.Document,
-        models.ExtractedTable.document_id == models.Document.id
+        models.DataTable.document_id == models.Document.id
     ).all()
 
     header_groups = {}
@@ -280,12 +280,12 @@ def search_rows_all_tables(q: str = "", limit_tables: int = 50, limit_rows: int 
     words = [w for w in q_lower.split() if len(w.strip()) >= 2] or [q_lower]
 
     tables_with_docs = db.query(
-        models.ExtractedTable,
+        models.DataTable,
         models.Document.year,
         models.Document.filename
     ).join(
         models.Document,
-        models.ExtractedTable.document_id == models.Document.id
+        models.DataTable.document_id == models.Document.id
     ).all()
 
     def cell_matches(val) -> bool:
@@ -347,8 +347,8 @@ def regenerate_master_columns(document_id: int, db: Session = Depends(get_db), a
     if not doc:
         raise HTTPException(404, "Document not found")
 
-    tables = db.query(models.ExtractedTable).filter(
-        models.ExtractedTable.document_id == document_id
+    tables = db.query(models.DataTable).filter(
+        models.DataTable.document_id == document_id
     ).all()
 
     all_headers = {}
@@ -394,7 +394,7 @@ def get_master_columns(db: Session = Depends(get_db)):
     """Mengambil seluruh data kolom master beserta jumlah penggunaannya."""
     data = _load_master_columns()
     try:
-        tables = db.query(models.ExtractedTable).all()
+        tables = db.query(models.DataTable).all()
         all_headers = {}
         for t in tables:
             headers = get_table_headers(db, t)
@@ -427,7 +427,7 @@ def add_master_columns_from_table(body: dict, db: Session = Depends(get_db), adm
     selected = body.get("columns", [])
     if not table_id or not selected:
         raise HTTPException(400, "table_id dan columns wajib diisi")
-    table = db.query(models.ExtractedTable).filter(models.ExtractedTable.id == table_id).first()
+    table = db.query(models.DataTable).filter(models.DataTable.id == table_id).first()
     if not table:
         raise HTTPException(404, "Tabel tidak ditemukan")
     data = _load_master_columns()
@@ -449,7 +449,7 @@ def add_master_columns_from_table(body: dict, db: Session = Depends(get_db), adm
 @router.get("/tables/{table_id}/master-suggestions")
 def get_table_master_suggestions(table_id: int, db: Session = Depends(get_db)):
     """Mengambil saran pemetaan kolom master untuk tabel tertentu."""
-    table = db.query(models.ExtractedTable).filter(models.ExtractedTable.id == table_id).first()
+    table = db.query(models.DataTable).filter(models.DataTable.id == table_id).first()
     if not table:
         raise HTTPException(404, "Table not found")
     return {"suggestions": suggest_master_columns(db, table)}
@@ -458,7 +458,7 @@ def get_table_master_suggestions(table_id: int, db: Session = Depends(get_db)):
 def apply_master_mapping(table_id: int, body: dict, db: Session = Depends(get_db), admin: dict = Depends(require_admin)):
     """Menerapkan pemetaan kolom master ke kolom tabel tertentu."""
     mapping = body.get("mapping", {})
-    table = db.query(models.ExtractedTable).filter(models.ExtractedTable.id == table_id).first()
+    table = db.query(models.DataTable).filter(models.DataTable.id == table_id).first()
     if not table:
         raise HTTPException(404, "Table not found")
 

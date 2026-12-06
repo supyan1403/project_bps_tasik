@@ -17,18 +17,19 @@ class Document(Base):
     filename = Column(String(255), index=True)
     year = Column(Integer)
     data_year = Column(Integer, nullable=True)
-    status = Column(String(50), default="ready")  # ready, extracting, error
+    status = Column(String(50), default="ready")  # ready, error (tanpa mesin ekstrak)
     created_at = Column(DateTime, default=_utcnow)
 
-    tables = relationship("ExtractedTable", back_populates="document", cascade="all, delete-orphan")
+    tables = relationship("DataTable", back_populates="document", cascade="all, delete-orphan")
 
-class ExtractedTable(Base):
-    __tablename__ = "extracted_tables"
+class DataTable(Base):
+    """Tabel data portal statistik."""
+    __tablename__ = "data_tables"
 
     id = Column(Integer, primary_key=True, index=True)
     document_id = Column(Integer, ForeignKey("documents.id"))
     table_name = Column(String(255), index=True) # e.g. "Tabel_1.1.1"
-    csv_path = Column(String(500))
+    source_path = Column(String(500))
     headers = Column(JSON)  # Daftar nama kolom (urutan asli) — disimpan agar alur data tidak bergantung file CSV
     units = Column(JSON)    # Satuan per kolom
     years = Column(JSON)    # Tahun per kolom
@@ -40,12 +41,12 @@ class TableRow(Base):
     __tablename__ = "table_rows"
 
     id = Column(Integer, primary_key=True, index=True)
-    table_id = Column(Integer, ForeignKey("extracted_tables.id"), index=True)
+    table_id = Column(Integer, ForeignKey("data_tables.id"), index=True)
     data = Column(JSON) # Stores dict of column_name: value natively in DB
     is_anomaly = Column(Boolean, default=False)
     sort_order = Column(Integer, index=True) # Urutan tampil (menunjang insert di posisi tertentu)
 
-    table = relationship("ExtractedTable", back_populates="rows")
+    table = relationship("DataTable", back_populates="rows")
 
 class UserSession(Base):
     __tablename__ = "user_sessions"

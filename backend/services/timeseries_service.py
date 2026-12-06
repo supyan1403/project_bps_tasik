@@ -4,7 +4,7 @@ import models
 from routers.tables import clean_bilingual_header, get_table_headers
 from sqlalchemy.orm import Session
 
-from pipeline import parse_indonesian_number
+from services.text_utils import parse_indonesian_number
 
 
 def extract_timeseries_year(year_val, default_year=None):

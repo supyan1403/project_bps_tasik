@@ -129,7 +129,7 @@ def get_timeseries_anomalies(refresh: bool = False, db: Session = Depends(get_db
             return hit
     try:
         safe_keys = _load_ts_safe()
-        tables = db.query(models.ExtractedTable).all()
+        tables = db.query(models.DataTable).all()
         docs = {d.id: d for d in db.query(models.Document).all()}
         
         anomalies = []
@@ -268,19 +268,19 @@ def mark_all_timeseries_anomalies_safe(db: Session = Depends(get_db), admin: dic
 def get_tables_with_anomalies(db: Session = Depends(get_db), admin: dict = Depends(require_admin)):
     """Mengambil daftar tabel yang memiliki anomali data."""
     results = db.query(
-        models.ExtractedTable.id,
-        models.ExtractedTable.table_name,
+        models.DataTable.id,
+        models.DataTable.table_name,
         models.Document.year,
         func.count(models.TableRow.id)
     ).join(
-        models.TableRow, models.ExtractedTable.id == models.TableRow.table_id
+        models.TableRow, models.DataTable.id == models.TableRow.table_id
     ).join(
-        models.Document, models.ExtractedTable.document_id == models.Document.id
+        models.Document, models.DataTable.document_id == models.Document.id
     ).filter(
         models.TableRow.is_anomaly == True
     ).group_by(
-        models.ExtractedTable.id,
-        models.ExtractedTable.table_name,
+        models.DataTable.id,
+        models.DataTable.table_name,
         models.Document.year
     ).all()
     
@@ -294,7 +294,7 @@ def get_tables_with_anomalies(db: Session = Depends(get_db), admin: dict = Depen
         for r in results
     ]
 
-@router.get("/admin/all-data-anomalies")
+@router.get("/admin/all-data-anomalies", operation_id="anomaly_all_data_anomalies")
 def get_all_data_anomalies(db: Session = Depends(get_db), admin: dict = Depends(require_admin)):
     """Mengambil semua anomali data dari baris yang ditandai."""
     cache_key = "all-data-anomalies"
@@ -304,13 +304,13 @@ def get_all_data_anomalies(db: Session = Depends(get_db), admin: dict = Depends(
     try:
         rows = db.query(
             models.TableRow,
-            models.ExtractedTable.table_name,
+            models.DataTable.table_name,
             models.Document.year,
             models.Document.filename
         ).join(
-            models.ExtractedTable, models.TableRow.table_id == models.ExtractedTable.id
+            models.DataTable, models.TableRow.table_id == models.DataTable.id
         ).join(
-            models.Document, models.ExtractedTable.document_id == models.Document.id
+            models.Document, models.DataTable.document_id == models.Document.id
         ).filter(
             models.TableRow.is_anomaly == True
         ).limit(100).all()
@@ -408,12 +408,12 @@ def get_all_column_anomalies(db: Session = Depends(get_db), admin: dict = Depend
             master_cols = set()
         
         tables = db.query(
-            models.ExtractedTable,
+            models.DataTable,
             models.Document.year,
             models.Document.filename
         ).join(
             models.Document,
-            models.ExtractedTable.document_id == models.Document.id
+            models.DataTable.document_id == models.Document.id
         ).all()
         
         all_anomalies = []
@@ -468,7 +468,7 @@ def get_column_anomalies(table_id: int, db: Session = Depends(get_db)):
     except (OSError, json.JSONDecodeError, KeyError):
         master_cols = set()
     
-    table = db.query(models.ExtractedTable).filter(models.ExtractedTable.id == table_id).first()
+    table = db.query(models.DataTable).filter(models.DataTable.id == table_id).first()
     if not table:
         raise HTTPException(404, "Table not found")
     
@@ -503,7 +503,7 @@ def apply_column_fix(table_id: int, body: dict, db: Session = Depends(get_db), a
     if col_index is None or not new_name:
         raise HTTPException(400, "col_index and new_name required")
     
-    table = db.query(models.ExtractedTable).filter(models.ExtractedTable.id == table_id).first()
+    table = db.query(models.DataTable).filter(models.DataTable.id == table_id).first()
     if not table:
         raise HTTPException(404, "Table not found")
     

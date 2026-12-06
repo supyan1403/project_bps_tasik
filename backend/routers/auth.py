@@ -25,7 +25,9 @@ try:
     os.makedirs(_CONFIG_DIR, exist_ok=True)
 except OSError as e:
     logger.warning(f"Gagal membuat direktori config: {e}")
-_AUTH_CONFIG_FILE = os.path.join(_CONFIG_DIR, "auth_credentials.json")
+# Lokasi file kredensial bisa dioverride lewat env (dipakai test agar tidak
+# menimpa password admin asli di backend/data/).
+_AUTH_CONFIG_FILE = os.environ.get("SIPEDAS_AUTH_FILE") or os.path.join(_CONFIG_DIR, "auth_credentials.json")
 
 SESSION_MAX_AGE_HOURS = 8
 
@@ -93,8 +95,19 @@ def _resolve_username() -> str:
     return username or DEFAULT_ADMIN_USERNAME
 
 def _write_credentials(data: dict) -> None:
-    with open(_AUTH_CONFIG_FILE, "w", encoding="utf-8") as f:
+    """Tulis file kredensial secara atomik.
+
+    Penulisan langsung ke path akhir membuat proses lain (worker uvicorn lain
+    atau reload server) bisa membaca JSON setengah jadi, menganggap file rusak,
+    lalu membuat salt+hash baru dan menimpa password yang baru diset.
+    Tulis ke file sementara di direktori yang sama, lalu os.replace.
+    """
+    tmp_path = f"{_AUTH_CONFIG_FILE}.{os.getpid()}.tmp"
+    with open(tmp_path, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp_path, _AUTH_CONFIG_FILE)
 
 def _get_or_create_admin_credentials() -> tuple[str, str, str]:
     """Mengambil (username, password_hash, salt) admin; inisialisasi bila belum ada.
@@ -104,11 +117,19 @@ def _get_or_create_admin_credentials() -> tuple[str, str, str]:
     """
     if os.path.exists(_AUTH_CONFIG_FILE):
         data = None
-        try:
-            with open(_AUTH_CONFIG_FILE, "r", encoding="utf-8") as f:
-                data = json.load(f)
-        except (OSError, json.JSONDecodeError) as e:
-            logger.warning(f"Gagal membaca file kredensial admin: {e}")
+        for attempt in range(2):
+            try:
+                with open(_AUTH_CONFIG_FILE, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                break
+            except json.JSONDecodeError as e:
+                # File bisa tertangkap saat penulisan proses lain; baca ulang sekali.
+                logger.warning("File kredensial admin tidak terbaca utuh (percobaan %s): %s", attempt + 1, e)
+                data = None
+            except OSError as e:
+                logger.warning(f"Gagal membaca file kredensial admin: {e}")
+                data = None
+                break
 
         if isinstance(data, dict) and "password_hash" in data and "salt" in data:
             username = str(data.get("username") or "").strip()

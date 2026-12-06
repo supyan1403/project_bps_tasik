@@ -21,6 +21,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 import models
 from database import get_db
 from routers.tables import get_table_headers
+from services.text_utils import category_slug_for_bab
 
 router = APIRouter(prefix="/api", tags=["Time Series Analysis"])
 
@@ -38,8 +39,8 @@ class TimeSeriesExportRequest(BaseModel):
 @router.get("/timeseries/catalog")
 def timeseries_catalog(db: Session = Depends(get_db)):
     """Mengambil katalog lengkap tabel deret waktu beserta info bab dan tahun."""
-    rows = db.query(models.ExtractedTable.id, models.ExtractedTable.table_name, models.Document.year).join(
-        models.Document, models.ExtractedTable.document_id == models.Document.id
+    rows = db.query(models.DataTable.id, models.DataTable.table_name, models.Document.year).join(
+        models.Document, models.DataTable.document_id == models.Document.id
     ).all()
     seen = set()
     items = []
@@ -54,6 +55,10 @@ def timeseries_catalog(db: Session = Depends(get_db)):
         level1 = parts[0] if len(parts) >= 1 else ''
         level2 = parts[0] + '.' + parts[1] if len(parts) >= 2 else ''
         table_prefix = f"Tabel {m.group(1)}" if m else ""
+        try:
+            _bab_int = int(level1) if str(level1).strip().isdigit() else None
+        except (ValueError, TypeError):
+            _bab_int = None
         items.append({
             "table_id": row.id,
             "table_name": name,
@@ -61,6 +66,7 @@ def timeseries_catalog(db: Session = Depends(get_db)):
             "table_prefix": table_prefix,
             "level1": level1,
             "clean_chapter_name": get_clean_chapter_name(level1),
+            "category_slug": category_slug_for_bab(_bab_int),
             "level2": level2,
             "year": row.year
         })
@@ -70,7 +76,7 @@ def timeseries_catalog(db: Session = Depends(get_db)):
 def timeseries_table_details(table_prefix: str, db: Session = Depends(get_db)):
     """Mengambil detail indikator dan tahun yang tersedia untuk prefix tabel tertentu."""
     prefix_clean = table_prefix.strip()
-    tables = db.query(models.ExtractedTable).filter(models.ExtractedTable.table_name.like(f"%{prefix_clean}%")).all()
+    tables = db.query(models.DataTable).filter(models.DataTable.table_name.like(f"%{prefix_clean}%")).all()
     if not tables:
         return {"status": "success", "indicators": []}
     doc_ids = [t.document_id for t in tables]
@@ -109,7 +115,7 @@ def timeseries_indicator_years(response: Response, db: Session = Depends(get_db)
         if _INDICATOR_YEARS_CACHE is not None and (now - _INDICATOR_YEARS_CACHE_TIME) < _INDICATOR_YEARS_TTL:
             return {"status": "success", "indicators": _INDICATOR_YEARS_CACHE}
 
-    tables = db.query(models.ExtractedTable).all()
+    tables = db.query(models.DataTable).all()
     if not tables:
         return {"status": "success", "indicators": []}
     doc_ids = [t.document_id for t in tables]
@@ -143,6 +149,7 @@ def timeseries_indicator_years(response: Response, db: Session = Depends(get_db)
             "years": sorted(info["years"]),
             "bab_num": raw_bab,
             "bab_name": bab_name,
+            "category_slug": category_slug_for_bab(raw_bab),
             "order": info["order"]
         })
     result.sort(key=lambda x: (x["order"][0], x["order"][1], x["name"]))
@@ -172,7 +179,7 @@ def timeseries_data_by_indicators(indicators: str = "", years: str = "", db: Ses
     if not ind_set or not year_set:
         return {"status": "success", "data": []}
 
-    tables = db.query(models.ExtractedTable).all()
+    tables = db.query(models.DataTable).all()
     doc_ids = [t.document_id for t in tables]
     docs = db.query(models.Document).filter(models.Document.id.in_(doc_ids)).all()
     doc_map = {d.id: d for d in docs}
@@ -265,7 +272,7 @@ def search_timeseries(keyword: str = "", start_year: int | None = None, end_year
 @router.get("/timeseries/browse-data")
 def timeseries_browse_data(table_id: int, db: Session = Depends(get_db)):
     """Mengambil data deret waktu lengkap untuk satu tabel tertentu."""
-    table = db.query(models.ExtractedTable).filter(models.ExtractedTable.id == table_id).first()
+    table = db.query(models.DataTable).filter(models.DataTable.id == table_id).first()
     if not table:
         raise HTTPException(404, "Table not found")
     doc = db.query(models.Document).filter(models.Document.id == table.document_id).first()
@@ -307,7 +314,7 @@ def timeseries_table_columns(table_ids: str, db: Session = Depends(get_db)):
     ids = [int(x) for x in table_ids.split(",") if x.strip()]
     if not ids:
         return {"status": "success", "entity_key": "", "columns": []}
-    tables = db.query(models.ExtractedTable).filter(models.ExtractedTable.id.in_(ids)).all()
+    tables = db.query(models.DataTable).filter(models.DataTable.id.in_(ids)).all()
     entity_key = ""
     all_cols = {}
     for table in tables:

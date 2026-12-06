@@ -17,7 +17,7 @@
             overscroll-behavior: none;
         }
 
-        /* Halaman kini panjang, jadi scrollbar ditampilkan — tipis dan
+        /* Halaman kini panjang, jadi scrollbar ditampilkan - tipis dan
            sewarna tema agar posisi scroll tetap terbaca tanpa merusak tampilan. */
         html {
             scrollbar-width: thin;
@@ -45,111 +45,7 @@
             min-height: 100vh;
         }
 
-        /* =========================================================
-           LATAR MOTIF GRAFIK — meniru pola welcome-banner:
-           gelombang tren gradien, bidang area, dan titik data.
-           Garis dibuat tebal, blur halus, dan mengalir (lihat skrip
-           di dasar berkas) agar latar terasa hidup tanpa menutupi teks.
-           ========================================================= */
-        .glow-field {
-            position: absolute;
-            top: 0;
-            right: 0;
-            left: 0;
-            /* Dibatasi satu layar: SVG di dalamnya memakai viewBox 1440x900
-               dengan slice, sehingga bila tingginya mengikuti seluruh dokumen
-               garis-garisnya akan melar tidak beraturan. */
-            height: 100vh;
-            height: 100svh;
-            overflow: hidden;
-            pointer-events: none;
-            z-index: 0;
-        }
-
-        /* Skrip motif memanjangkan field ini setinggi dokumen agar garis
-           menyambung dari hero sampai footer. Tanpa skrip, motif tetap
-           berhenti di satu layar seperti sediakala. */
-        .glow-field.is-full {
-            bottom: 0;
-            height: auto;
-        }
-
-        /* Rebuild akibat perubahan ukuran layar tidak mengulang animasi. */
-        .glow-field.is-static .ln {
-            stroke-dasharray: none;
-            stroke-dashoffset: 0;
-            animation: none;
-        }
-
-        .glow-field.is-static .ln-dots circle { animation: none; }
-
-        .glow { position: absolute; }
-
-        /* ---------- Gelombang tren (satu-satunya dekorasi latar) ----------
-           Opasiti dibuat rendah agar pudar dan tidak menutupi konten;
-           tetap berada di bawah teks sehingga tulisan tetap terbaca. */
-        .glow-lines {
-            inset: 0;
-            width: auto;
-            height: auto;
-            border-radius: 0;
-            background: transparent;
-            opacity: 0.5;
-        }
-
-        .glow-lines svg {
-            display: block;
-            width: 100%;
-            height: 100%;
-            overflow: visible;
-        }
-
-        /* Halo lembut — efek "blur" dibuat lewat garis lebar transparan di bawah
-           inti supaya tidak membebani GPU dengan filter yang mengharuskan
-           menghitung ulang permukaan besar tiap frame. */
-        .ln-halo { opacity: 0.18; stroke-linejoin: round; }
-        .ln-halo.ln-a { stroke-width: 14; }
-        .ln-halo.ln-b { stroke-width: 12; }
-        .ln-halo.ln-c { stroke-width: 10; }
-        .ln-halo.ln-d { stroke-width: 11; }
-        .ln-halo.ln-e { stroke-width: 9; }
-        .ln-halo.ln-f { stroke-width: 9; }
-
-        .ln {
-            fill: none;
-            vector-effect: non-scaling-stroke;
-            stroke-linecap: round;
-            stroke-linejoin: round;
-            stroke-dasharray: 1000;
-            stroke-dashoffset: 1000;
-            animation: drawIn 2.6s cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
-        }
-
-        .ln-a { stroke: url(#gA); stroke-width: 4.5; animation-delay: 0.10s; }
-        .ln-b { stroke: url(#gB); stroke-width: 4;   animation-delay: 0.35s; }
-        .ln-c { stroke: #38bdf8; stroke-width: 3.2;  animation-delay: 0.55s; }
-        .ln-d { stroke: #1d4ed8; stroke-width: 3.4;  animation-delay: 0.75s; }
-        .ln-e { stroke: #fbbf24; stroke-width: 3;    animation-delay: 0.95s; }
-        .ln-f { stroke: #6366f1; stroke-width: 3;    animation-delay: 1.15s; }
-
-        .ln-dots circle {
-            opacity: 1;
-            transform-box: fill-box;
-            transform-origin: center;
-            animation: dotIn 0.8s ease-out 2.4s backwards;
-        }
-
-        .ln-dots .halo { fill: #2563eb; fill-opacity: 0.24; }
-        .ln-dots .core { fill: #ffffff; stroke: #2563eb; stroke-width: 5; }
-        .ln-dots .halo.is-amber { fill: #f59e0b; fill-opacity: 0.26; }
-        .ln-dots .core.is-amber { stroke: #f59e0b; }
-        .ln-dots .halo.is-sky { fill: #38bdf8; fill-opacity: 0.26; }
-        .ln-dots .core.is-sky { stroke: #38bdf8; }
-        .ln-dots .halo.is-indigo { fill: #6366f1; fill-opacity: 0.26; }
-        .ln-dots .core.is-indigo { stroke: #6366f1; }
-
-        @keyframes drawIn { to { stroke-dashoffset: 0; } }
-        @keyframes dotIn  { from { opacity: 0; transform: scale(0.2); } }
+        /* Latar bersih tanpa motif garis bergerak. */
 
         /* ---------- Top Bar ---------- */
         .site-header {
@@ -182,7 +78,6 @@
             font-style: italic;
             color: #0f172a;
             letter-spacing: -0.5px;
-            text-shadow: 0 0 20px rgba(37, 99, 235, 0.30);
         }
 
         .instansi {
@@ -220,12 +115,15 @@
                tepat di bawah lipatan dan pengunjung sadar halaman bisa di-scroll. */
             min-height: calc(100vh - 84px);
             min-height: calc(100svh - 84px);
-            display: flex;
-            flex-direction: column;
+            width: 100%;
+            max-width: 1200px;
+            margin: 0 auto;
+            display: grid;
+            grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
             align-items: center;
-            justify-content: center;
-            text-align: center;
-            padding: clamp(40px, 8vh, 96px) clamp(20px, 6vw, 40px) clamp(24px, 3.5vh, 40px);
+            gap: clamp(28px, 4vw, 56px);
+            text-align: left;
+            padding: clamp(32px, 6vh, 72px) clamp(20px, 5vw, 40px) clamp(24px, 3.5vh, 40px);
             animation: heroIn 0.6s ease both;
         }
 
@@ -234,10 +132,22 @@
             to { opacity: 1; transform: translateY(0); }
         }
 
+        /* Latar nodes animasi (canvas) - loop penuh, digambar oleh hero_nodes.js. */
+        .hero-nodes {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .hero-copy, .hero-visual { position: relative; z-index: 1; }
+
         .hero-badge {
             display: inline-flex;
             align-items: center;
-            gap: 7px;
+            gap: 8px;
             padding: 6px 15px;
             background: rgba(255, 255, 255, 0.94);
             border: 1px solid rgba(37, 99, 235, 0.28);
@@ -251,28 +161,50 @@
             box-shadow: 0 1px 6px rgba(15, 23, 42, 0.07);
         }
 
+        .hero-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #22c55e;
+            box-shadow: 0 0 0 4px rgba(34, 197, 94, 0.18);
+            flex-shrink: 0;
+        }
+
         .hero-title {
-            font-size: clamp(44px, 8vw, 84px);
+            font-size: clamp(38px, 6.4vw, 66px);
+            font-weight: 900;
+            color: #0f172a;
+            letter-spacing: -1.4px;
+            line-height: 1.06;
+            margin-bottom: 16px;
+            text-shadow: none;
+        }
+
+        /* Kata kunci judul memakai gradasi biru - satu-satunya aksen
+           warna di judul, tanpa efek cahaya. */
+        .hero-title .accent {
+            background: linear-gradient(120deg, #2563eb 10%, #1d4ed8 55%, #0ea5e9 100%);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+
+        .hero-brand-inline {
             font-weight: 900;
             font-style: italic;
+            letter-spacing: -0.3px;
             color: #0f172a;
-            letter-spacing: -1.6px;
-            line-height: 1.02;
-            margin-bottom: 18px;
-            text-shadow: 0 0 16px rgba(37, 99, 235, 0.34),
-                         0 0 44px rgba(56, 189, 248, 0.40),
-                         0 0 92px rgba(99, 102, 241, 0.30);
         }
 
         .hero-sub {
-            font-size: clamp(17px, 2.4vw, 23px);
-            font-weight: 700;
-            color: #1d4ed8;
-            letter-spacing: -0.3px;
-            line-height: 1.35;
-            max-width: 720px;
+            font-size: clamp(16px, 2.2vw, 20px);
+            font-weight: 600;
+            color: #334155;
+            letter-spacing: -0.2px;
+            line-height: 1.45;
+            max-width: 700px;
             margin-bottom: 14px;
-            text-shadow: 0 0 24px rgba(56, 189, 248, 0.30);
+            text-shadow: none;
         }
 
         .hero-desc {
@@ -280,10 +212,121 @@
             color: #475569;
             line-height: 1.7;
             max-width: 560px;
-            margin-bottom: 30px;
+            margin-bottom: 26px;
+        }
+
+        /* ---------- Kotak pencarian indikator ---------- */
+        .hero-search {
+            display: flex;
+            align-items: stretch;
+            gap: 8px;
+            width: 100%;
+            max-width: 520px;
+            padding: 6px;
+            background: #ffffff;
+            border: 1px solid rgba(203, 213, 225, 0.95);
+            border-radius: 16px;
+            box-shadow: 0 2px 12px rgba(15, 23, 42, 0.06);
+            margin-bottom: 14px;
+        }
+
+        .hero-search:focus-within {
+            border-color: rgba(37, 99, 235, 0.55);
+            box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.12);
+        }
+
+        .hero-search input {
+            flex: 1 1 auto;
+            min-width: 0;
+            border: none;
+            outline: none;
+            background: transparent;
+            font-family: inherit;
+            font-size: 14.5px;
+            font-weight: 500;
+            color: #0f172a;
+            padding: 0 12px;
+        }
+
+        .hero-search input::placeholder { color: #94a3b8; }
+
+        .hero-search button {
+            flex-shrink: 0;
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            height: 44px;
+            padding: 0 20px;
+            border: none;
+            border-radius: 11px;
+            background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+            color: #ffffff;
+            font-family: inherit;
+            font-size: 14px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: transform 0.2s ease, background 0.2s ease;
+        }
+
+        .hero-search button:hover {
+            background: linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%);
+            transform: translateY(-1px);
+        }
+
+        /* ---------- Chips topik populer ---------- */
+        .hero-chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            align-items: center;
+            max-width: 520px;
+            margin-bottom: 22px;
+        }
+
+        .hero-chips-label {
+            font-size: 11.5px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.7px;
+            color: #64748b;
+        }
+
+        .chip {
+            display: inline-flex;
+            align-items: center;
+            padding: 6px 13px;
+            background: rgba(255, 255, 255, 0.9);
+            border: 1px solid rgba(37, 99, 235, 0.22);
+            border-radius: 9999px;
+            color: #1d4ed8;
+            font-size: 12.5px;
+            font-weight: 700;
+            text-decoration: none;
+            transition: transform 0.18s ease, background 0.18s ease, border-color 0.18s ease;
+        }
+
+        .chip:hover {
+            background: #eff6ff;
+            border-color: rgba(37, 99, 235, 0.5);
+            transform: translateY(-1px);
+            color: #1d4ed8;
         }
 
         /* ---------- Tombol Akses (satu pintu) ---------- */
+        .hero-actions {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .hero-note {
+            font-size: 12.5px;
+            font-weight: 600;
+            color: #64748b;
+            letter-spacing: 0.1px;
+        }
+
         .btn {
             display: inline-flex;
             align-items: center;
@@ -302,28 +345,15 @@
             transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
         }
 
+        .hero .btn { min-width: 0; height: 52px; padding: 0 26px; font-size: 15px; }
+
         .btn svg { flex-shrink: 0; }
 
         .btn-primary {
             background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
             color: #ffffff;
             border: 1px solid rgba(37, 99, 235, 0.6);
-            box-shadow: 0 0 0 1px rgba(37, 99, 235, 0.28),
-                        0 0 26px rgba(37, 99, 235, 0.50),
-                        0 0 62px rgba(56, 189, 248, 0.38),
-                        0 14px 30px -12px rgba(37, 99, 235, 0.60);
-            animation: btnGlow 3.2s ease-in-out infinite alternate;
-        }
-
-        @keyframes btnGlow {
-            from { box-shadow: 0 0 0 1px rgba(37, 99, 235, 0.24),
-                               0 0 20px rgba(37, 99, 235, 0.42),
-                               0 0 46px rgba(56, 189, 248, 0.28),
-                               0 14px 30px -12px rgba(37, 99, 235, 0.55); }
-            to   { box-shadow: 0 0 0 1px rgba(37, 99, 235, 0.36),
-                               0 0 34px rgba(37, 99, 235, 0.58),
-                               0 0 80px rgba(56, 189, 248, 0.46),
-                               0 14px 30px -12px rgba(37, 99, 235, 0.65); }
+            box-shadow: 0 14px 30px -12px rgba(37, 99, 235, 0.60);
         }
 
         .btn-primary:hover {
@@ -334,8 +364,163 @@
 
         .btn-primary:active { transform: translateY(0); }
 
+        .btn-ghost {
+            background: rgba(255, 255, 255, 0.9);
+            color: #1d4ed8;
+            border: 1px solid rgba(37, 99, 235, 0.3);
+            box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+        }
+
+        .btn-ghost:hover {
+            background: #eff6ff;
+            transform: translateY(-2px);
+            color: #1d4ed8;
+        }
+
+        /* ---------- Kartu peta hero ---------- */
+        .map-card {
+            background: rgba(255, 255, 255, 0.9);
+            border: 1px solid rgba(203, 213, 225, 0.9);
+            border-radius: 20px;
+            padding: 18px 18px 14px;
+            box-shadow: 0 10px 30px -18px rgba(15, 23, 42, 0.35);
+        }
+
+        .map-head {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 10px;
+        }
+
+        .map-title {
+            font-size: 13.5px;
+            font-weight: 800;
+            color: #0f172a;
+            letter-spacing: -0.2px;
+        }
+
+        .map-sub {
+            font-size: 11.5px;
+            font-weight: 600;
+            color: #64748b;
+        }
+
+        .map-svg {
+            display: block;
+            width: 100%;
+            height: auto;
+        }
+
+        .map-svg path {
+            stroke: #ffffff;
+            stroke-width: 1.1;
+            transition: opacity 0.15s ease;
+        }
+
+        .map-svg path:hover { opacity: 0.78; }
+
+        /* --- Animasi sketch peta (digambar saat hero masuk viewport) --- */
+        .map-svg path {
+            stroke-dasharray: 1;
+            stroke-dashoffset: 1;
+            fill-opacity: 0;
+        }
+
+        .hero.in-view .map-svg path {
+            animation: map-sketch var(--sketch-duration, 2.5s) cubic-bezier(0.65, 0, 0.35, 1) var(--sketch-delay, 0s) forwards;
+        }
+
+        @keyframes map-sketch {
+            0% {
+                stroke-dashoffset: 1;
+                fill-opacity: 0;
+                stroke: #2563eb;
+                stroke-width: var(--sketch-width, 1.4px);
+            }
+            55% {
+                stroke-dashoffset: 0;
+                fill-opacity: 0;
+                stroke: #2563eb;
+                stroke-width: var(--sketch-width, 1.4px);
+            }
+            100% {
+                stroke-dashoffset: 0;
+                fill-opacity: 1;
+                stroke: #ffffff;
+                stroke-width: 1.1;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .map-svg path {
+                stroke-dasharray: none;
+                stroke-dashoffset: 0;
+                fill-opacity: 1;
+            }
+            .hero.in-view .map-svg path { animation: none; }
+        }
+
+        .map-legend {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 10px;
+            font-size: 11px;
+            font-weight: 700;
+            color: #475569;
+        }
+
+        .map-legend span { display: inline-flex; align-items: center; gap: 5px; }
+
+        .map-legend i {
+            width: 12px;
+            height: 12px;
+            border-radius: 3px;
+            display: inline-block;
+        }
+
+        /* ---------- Kartu indikator utama ---------- */
+        .ind-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 12px;
+            width: 100%;
+            max-width: 1120px;
+            margin: 12px auto 0;
+            padding: 0 clamp(20px, 5vw, 40px);
+        }
+
+        .ind-card {
+            background: rgba(255, 255, 255, 0.9);
+            border: 1px solid rgba(203, 213, 225, 0.9);
+            border-radius: 16px;
+            padding: 14px 16px;
+            box-shadow: 0 6px 20px -16px rgba(15, 23, 42, 0.4);
+        }
+
+        .ind-label {
+            font-size: 10.5px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.7px;
+            color: #64748b;
+        }
+
+        .ind-value {
+            font-size: clamp(19px, 2.4vw, 24px);
+            font-weight: 900;
+            color: #1d4ed8;
+            letter-spacing: -0.6px;
+            line-height: 1.2;
+            margin-top: 4px;
+        }
+
+        .ind-note { font-size: 11px; font-weight: 600; color: #94a3b8; margin-top: 2px; }
+
         /* =========================================================
-           SECTION DI BAWAH HERO — kartu polos tanpa backdrop-filter,
+           SECTION DI BAWAH HERO - kartu polos tanpa backdrop-filter,
            tanpa filter blur, dan tanpa animasi loop agar tidak
            menambah jank di perangkat bergerak.
            ========================================================= */
@@ -349,6 +534,8 @@
             display: grid;
             grid-template-columns: repeat(4, minmax(0, 1fr));
             gap: 16px;
+            min-height: 24vh;
+            align-items: center;
         }
 
         .stat {
@@ -385,6 +572,10 @@
             max-width: 1120px;
             margin: 0 auto;
             padding: clamp(44px, 7vh, 84px) clamp(20px, 5vw, 40px) 0;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
         }
 
         .section-head { max-width: 740px; margin-bottom: clamp(22px, 3.5vh, 36px); }
@@ -426,6 +617,7 @@
 
         .grid { display: grid; gap: 16px; }
         .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
         .grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 
         .card {
@@ -461,42 +653,105 @@
 
         /* ---------- Alur cepat deret waktu ---------- */
         .steps {
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            gap: 8px;
-            margin-bottom: clamp(20px, 3vh, 30px);
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 0;
+            margin-bottom: clamp(24px, 3.5vh, 34px);
+            padding: 0;
+            list-style: none;
+            counter-reset: step;
         }
 
         .step {
-            display: inline-flex;
-            align-items: center;
-            gap: 9px;
-            padding: 8px 16px 8px 9px;
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 10px;
+            padding: 22px 26px 22px 24px;
             background: rgba(255, 255, 255, 0.76);
             border: 1px solid rgba(203, 213, 225, 0.85);
-            border-radius: 9999px;
-            font-size: 13.5px;
-            font-weight: 700;
-            color: #0f172a;
+            border-left: none;
             box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+        }
+
+        .step:first-child {
+            border-left: 1px solid rgba(203, 213, 225, 0.85);
+            border-radius: 18px 0 0 18px;
+        }
+
+        .step:last-child { border-radius: 0 18px 18px 0; }
+
+        /* Panah penghubung antar-langkah. */
+        .step + .step::before {
+            content: "";
+            position: absolute;
+            left: -1px;
+            top: 50%;
+            width: 22px;
+            height: 22px;
+            transform: translate(-50%, -50%) rotate(45deg);
+            background: rgba(255, 255, 255, 0.98);
+            border-top: 1px solid rgba(37, 99, 235, 0.35);
+            border-right: 1px solid rgba(37, 99, 235, 0.35);
+            pointer-events: none;
+        }
+
+        .step-top {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            width: 100%;
         }
 
         .step-n {
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            width: 24px;
-            height: 24px;
+            min-width: 34px;
+            height: 34px;
+            padding: 0 10px;
             flex-shrink: 0;
-            border-radius: 50%;
+            border-radius: 10px;
             background: linear-gradient(135deg, #2563eb, #1d4ed8);
             color: #fff;
-            font-size: 12px;
+            font-size: 13px;
             font-weight: 800;
+            box-shadow: 0 6px 14px -6px rgba(37, 99, 235, 0.65);
         }
 
-        .step-arrow { color: #94a3b8; font-size: 15px; line-height: 1; }
+        .step-kicker {
+            font-size: 11px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: #1d4ed8;
+        }
+
+        .step-title { font-size: 15.5px; font-weight: 800; color: #0f172a; letter-spacing: -0.2px; }
+
+        .step-desc { font-size: 13px; line-height: 1.6; color: #64748b; }
+
+        .step-arrow { display: none; }
+
+        @media (max-width: 980px) {
+            .hero {
+                grid-template-columns: 1fr;
+                gap: clamp(22px, 4vh, 34px);
+                text-align: left;
+            }
+            .hero-copy { max-width: 640px; }
+            .hero-visual { max-width: 560px; width: 100%; }
+        }
+
+        @media (max-width: 760px) {
+            .steps { grid-template-columns: 1fr; gap: 12px; }
+            .step, .step:first-child, .step:last-child {
+                border-left: 1px solid rgba(203, 213, 225, 0.85);
+                border-radius: 16px;
+            }
+            .step + .step::before { display: none; }
+        }
 
         /* ---------- CTA akhir ---------- */
         .cta {
@@ -506,6 +761,10 @@
             max-width: 1120px;
             margin: 0 auto;
             padding: clamp(44px, 7vh, 84px) clamp(20px, 5vw, 40px) clamp(40px, 6vh, 72px);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
         }
 
         .cta-card {
@@ -624,7 +883,18 @@
         /* ---------- Responsive ---------- */
         @media (max-width: 900px) {
             .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
             .footer-inner { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
+
+        @media (max-width: 980px) {
+            .hero {
+                grid-template-columns: 1fr;
+                gap: clamp(22px, 4vh, 34px);
+                text-align: left;
+            }
+            .hero-copy { max-width: 640px; }
+            .hero-visual { max-width: 560px; width: 100%; }
         }
 
         @media (max-width: 760px) {
@@ -633,14 +903,18 @@
             .brand-name { font-size: 18px; }
             .instansi-1 { font-size: 11px; }
             .instansi-2 { font-size: 10px; }
-            .hero { padding: 32px 20px 24px; }
-            .hero-badge { margin-bottom: 20px; }
+            .hero { padding: 28px 20px 24px; }
+            .hero-badge { margin-bottom: 18px; }
             .hero-title { letter-spacing: -1px; }
-            .hero-desc { margin-bottom: 30px; }
+            .hero-desc { margin-bottom: 22px; }
+            .hero-search { flex-wrap: wrap; }
+            .hero-search button { width: 100%; justify-content: center; }
+            .ind-grid { grid-template-columns: 1fr; }
             .btn { width: 100%; min-width: 0; max-width: 340px; }
             .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
             .stat { padding: 20px 16px; }
             .grid-2 { grid-template-columns: 1fr; }
+            .grid-3 { grid-template-columns: 1fr; }
             .section { padding-top: clamp(36px, 6vh, 56px); }
             .card { padding: 20px; }
             .footer-inner { grid-template-columns: 1fr; gap: 24px; }
@@ -668,78 +942,13 @@
             .instansi-2 { font-size: 9px; letter-spacing: 0.2px; }
         }
 
-        /* ---------- Kinerja perangkat bergerak ----------
-           Di layar kecil seluruh animasi latar dimatikan agar tidak
-           memaksa paint ulang tiap frame saat halaman dimuat.
-           Penyebab utama jank di HP:
-           - backdrop-filter pada .hero-badge harus mengambil ulang
-             lalu meng-blur latar yang sedang berubah (SVG motif berjalan)
-           - btnGlow menganimasikan box-shadow → memaksa paint ulang tiap frame
-           - drawIn menghitung ulang stroke tiap frame saat muat halaman */
-        @media (max-width: 760px) {
-            .ln, .ln-dots circle {
-                stroke-dasharray: none;
-                stroke-dashoffset: 0;
-                animation: none;
-            }
-            .ln-halo { opacity: 0.14; }
-            .btn-primary { animation: none; }
-        }
-
         @media (prefers-reduced-motion: reduce) {
-            .hero, .btn-primary { animation: none; }
-            /* Tanpa aturan ini, animation:none meninggalkan stroke-dashoffset:1000
-               dan seluruh garis lenyap pada mode reduced-motion. */
-            .ln { stroke-dasharray: none !important; stroke-dashoffset: 0 !important; animation: none !important; }
-            .ln-dots circle { animation: none !important; }
-            .btn, .btn:hover { transition: none; transform: none; }
+            .hero, .btn-primary { animation: none !important; }
+            .btn, .btn:hover, .chip:hover, .hero-search button:hover { transition: none; transform: none; }
         }
     </style>
 </head>
 <body>
-
-    <!-- Motif gelombang tren (gaya welcome-banner) -->
-    <div class="glow-field" aria-hidden="true">
-        <div class="glow glow-lines">
-            <svg viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" focusable="false">
-                <defs>
-                    <linearGradient id="gA" x1="0" y1="0" x2="1" y2="0">
-                        <stop offset="0%" stop-color="#38bdf8"></stop>
-                        <stop offset="55%" stop-color="#2563eb"></stop>
-                        <stop offset="100%" stop-color="#1d4ed8"></stop>
-                    </linearGradient>
-                    <linearGradient id="gB" x1="0" y1="0" x2="1" y2="0">
-                        <stop offset="0%" stop-color="#f59e0b"></stop>
-                        <stop offset="100%" stop-color="#fbbf24"></stop>
-                    </linearGradient>
-                </defs>
-
-                <!-- Aksen gelombang (amber) -->
-                <path class="ln ln-b ln-halo" pathLength="1000" aria-hidden="true"
-                      d="M0,740 C300,748 520,640 780,620 C1040,600 1240,500 1440,400"></path>
-                <path class="ln ln-b" pathLength="1000"
-                      d="M0,740 C300,748 520,640 780,620 C1040,600 1240,500 1440,400"></path>
-
-                <!-- Gelombang utama -->
-                <path class="ln ln-a ln-halo" pathLength="1000" aria-hidden="true"
-                      d="M0,850 C240,860 420,780 640,755 C860,730 1060,620 1440,470"></path>
-                <path class="ln ln-a" pathLength="1000"
-                      d="M0,850 C240,860 420,780 640,755 C860,730 1060,620 1440,470"></path>
-
-                <!-- Titik data -->
-                <g class="ln-dots">
-                    <circle class="halo" cx="640" cy="755" r="18"></circle>
-                    <circle class="core" cx="640" cy="755" r="7"></circle>
-                    <circle class="halo" cx="980" cy="659" r="16"></circle>
-                    <circle class="core" cx="980" cy="659" r="6"></circle>
-                    <circle class="halo" cx="1280" cy="535" r="14"></circle>
-                    <circle class="core" cx="1280" cy="535" r="5.5"></circle>
-                    <circle class="halo is-amber" cx="780" cy="620" r="15"></circle>
-                    <circle class="core is-amber" cx="780" cy="620" r="6"></circle>
-                </g>
-            </svg>
-        </div>
-    </div>
 
     <!-- Top Bar -->
     <header class="site-header">
@@ -755,29 +964,49 @@
 
     <!-- Hero -->
     <main class="hero">
-        <span class="hero-badge">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <polyline points="3 17 9 11 13 15 21 7"></polyline>
-                <polyline points="15 7 21 7 21 13"></polyline>
-            </svg>
-            Portal Data Statistik Terpadu
-        </span>
+        <canvas id="sipedas-nodes-bg" class="hero-nodes" aria-hidden="true"></canvas>
+        <div class="hero-copy">
+            <h1 class="hero-title"><span class="accent">Portal Data Statistik</span> Terpadu</h1>
+            <p class="hero-sub"><span class="hero-brand-inline">SIPEDAS</span> - Sistem Integrasi, Pencarian, dan Analisis Data Statistik.</p>
+            <p class="hero-desc">
+                Pantau tren data statistik Kabupaten Tasikmalaya lintas tahun, bandingkan
+                pertumbuhan antarwilayah, dan unduh grafik siap pakai seluruh deret waktu
+                dalam satu tempat.
+            </p>
 
-        <h1 class="hero-title">SIPEDAS</h1>
-        <p class="hero-sub">Sistem Integrasi, Pencarian, dan Analisis Data Statistik terpadu.</p>
-        <p class="hero-desc">
-            Pantau tren data statistik Kabupaten Tasikmalaya lintas tahun, bandingkan
-            pertumbuhan antarwilayah, dan unduh grafik siap pakai seluruh deret waktu
-            dalam satu tempat.
-        </p>
+            <form class="hero-search" action="/app" method="get" role="search">
+                <input type="text" name="q" placeholder="Cari indikator, mis. jumlah penduduk, PDRB, IPM..."
+                       aria-label="Cari indikator statistik" autocomplete="off">
+                <button type="submit">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="11" cy="11" r="7"></circle>
+                        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                    </svg>
+                    Cari
+                </button>
+            </form>
+        </div>
 
-        <a href="/app" class="btn btn-primary">
-            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="11" cy="11" r="7"></circle>
-                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-            </svg>
-            Cari &amp; Analisis Data
-        </a>
+        <div class="hero-visual">
+            {% if hero_map and hero_map.ok %}
+            <div class="map-card">
+                <div class="map-head">
+                    <span class="map-title">Kepadatan Penduduk per Kecamatan</span>
+                    <span class="map-sub">{{ hero_map.year }} - jiwa/km&sup2;</span>
+                </div>
+                <svg class="map-svg" viewBox="0 0 320 300" role="img" aria-label="Peta kepadatan penduduk 39 kecamatan Kabupaten Tasikmalaya">
+                    {% for p in hero_map.paths %}
+                    <path d="{{ p.d }}" fill="{{ p.fill }}" pathLength="1"><title>{{ p.title }}</title></path>
+                    {% endfor %}
+                </svg>
+                <div class="map-legend">
+                    {% for lg in hero_map.legend %}
+                    <span><i style="background: {{ lg.fill }}"></i>{{ lg.label }}</span>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+        </div>
     </main>
 
     {% if stats %}
@@ -802,15 +1031,62 @@
     </div>
     {% endif %}
 
+    {% if hero_geo and hero_geo.indicators and hero_geo.indicators.ok %}
+    {% set ind = hero_geo.indicators %}
+    <div class="ind-grid" aria-label="Indikator utama tahun {{ ind.year }}">
+        <div class="ind-card">
+            <div class="ind-label">PDRB per Kapita</div>
+            {% if ind.pdrb_per_kapita %}
+            <div class="ind-value">Rp {{ "{:,.0f}".format(ind.pdrb_per_kapita).replace(",", ".") }}</div>
+            <div class="ind-note">Tahun {{ ind.year }}</div>
+            {% else %}
+            <div class="ind-value">-</div>
+            <div class="ind-note">Data tidak tersedia</div>
+            {% endif %}
+        </div>
+        <div class="ind-card">
+            <div class="ind-label">Pertumbuhan PDRB</div>
+            {% if ind.pdrb_growth %}
+            <div class="ind-value">{{ ind.pdrb_growth|string|replace(".", ",") }}%</div>
+            <div class="ind-note">Tahun {{ ind.year }}</div>
+            {% else %}
+            <div class="ind-value">-</div>
+            <div class="ind-note">Data tidak tersedia</div>
+            {% endif %}
+        </div>
+        <div class="ind-card">
+            <div class="ind-label">Indeks Pembangunan Manusia</div>
+            {% if ind.ipm %}
+            <div class="ind-value">{{ ind.ipm|string|replace(".", ",") }}</div>
+            <div class="ind-note">Tahun {{ ind.year }}</div>
+            {% else %}
+            <div class="ind-value">-</div>
+            <div class="ind-note">Data tidak tersedia</div>
+            {% endif %}
+        </div>
+        <div class="ind-card">
+            <div class="ind-label">Kepadatan Rata-rata</div>
+            {% if hero_map and hero_map.total %}
+            <div class="ind-value">{{ "{:,.0f}".format(hero_map.total).replace(",", ".") }}</div>
+            <div class="ind-note">jiwa/km&sup2; - {{ hero_map.count }} kecamatan</div>
+            {% else %}
+            <div class="ind-value">-</div>
+            <div class="ind-note">Data tidak tersedia</div>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+
     <!-- Tentang SIPEDAS -->
     <section class="section" id="tentang">
         <div class="section-head">
             <span class="eyebrow">Tentang SIPEDAS</span>
-            <h2 class="section-title">Dari dokumen statis menjadi basis data yang bisa ditelusuri</h2>
+            <h2 class="section-title">Portal data statistik terpadu Kabupaten Tasikmalaya</h2>
             <p class="section-lead">
-                SIPEDAS mengubah publikasi statistik resmi yang selama ini berupa dokumen
-                berukuran besar menjadi satu basis data relasional - sehingga setiap
-                angka bisa langsung dicari, dibandingkan antartahun, dan dianalisis.
+                SIPEDAS adalah portal data statistik terpadu Badan Pusat Statistik
+                Kabupaten Tasikmalaya - satu tempat untuk menelusuri
+                publikasi resmi, membandingkan angka antarwilayah dan antartahun,
+                serta menganalisis tren deret waktu.
             </p>
         </div>
 
@@ -824,7 +1100,7 @@
                     </svg>
                 </span>
                 <h3>Satu Basis Data Terpadu</h3>
-                <p>Seluruh publikasi resmi tergabung dalam satu basis data relasional, lengkap dengan tahun, bab, dan nama kolom aslinya.</p>
+                <p>Seluruh publikasi resmi tergabung dalam satu portal terpadu, lengkap dengan tahun, bab, dan nama kolom aslinya.</p>
             </article>
 
             <article class="card">
@@ -835,7 +1111,56 @@
                     </svg>
                 </span>
                 <h3>Pencarian Indikator Instan</h3>
-                <p>Temukan indikator tertentu dalam hitungan detik, tanpa membuka ratusan halaman dokumen satu per satu.</p>
+                <p>Temukan indikator tertentu dalam hitungan detik, dengan rujukan publikasi, bab, dan tabel yang jelas.</p>
+            </article>
+        </div>
+    </section>
+
+    <!-- Integritas Data -->
+    <section class="section" id="integritas">
+        <div class="section-head">
+            <span class="eyebrow">Integritas Data</span>
+            <h2 class="section-title">Dikelola dari Publikasi Resmi Setiap Tahun</h2>
+            <p class="section-lead">
+                Seluruh angka di SIPEDAS bersumber langsung dari publikasi statistik
+                Kabupaten Tasikmalaya yang terbit setiap tahun. Setiap indikator
+                ditautkan ke publikasi, bab, dan tabel aslinya, sehingga asal-usul
+                data dapat ditelusuri, diperiksa, dan dipertanggungjawabkan.
+            </p>
+        </div>
+
+        <div class="grid grid-3">
+            <article class="card">
+                <span class="card-icon">
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+                        <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+                    </svg>
+                </span>
+                <h3>Sumber Resmi Tiap Tahun</h3>
+                <p>Setiap angka diambil dari publikasi resmi yang terbit rutin setiap tahun, bukan salinan atau perkiraan.</p>
+            </article>
+
+            <article class="card">
+                <span class="card-icon">
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="11" cy="11" r="7"></circle>
+                        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                    </svg>
+                </span>
+                <h3>Telusur Asal Data</h3>
+                <p>Indikator ditautkan ke publikasi, bab, dan tabel aslinya sehingga sumber setiap angka mudah diperiksa.</p>
+            </article>
+
+            <article class="card">
+                <span class="card-icon">
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                        <polyline points="9 12 11 14 15 10"></polyline>
+                    </svg>
+                </span>
+                <h3>Konsisten Antar Tahun</h3>
+                <p>Angka disajikan baku dan konsisten lintas tahun agar perbandingan antarperiode tetap akurat.</p>
             </article>
         </div>
     </section>
@@ -851,13 +1176,32 @@
             </p>
         </div>
 
-        <div class="steps" aria-label="Alur cepat analisis deret waktu">
-            <span class="step"><span class="step-n">1</span>Pilih Indikator Master</span>
-            <span class="step-arrow" aria-hidden="true">&rarr;</span>
-            <span class="step"><span class="step-n">2</span>Pilih Tahun Data</span>
-            <span class="step-arrow" aria-hidden="true">&rarr;</span>
-            <span class="step"><span class="step-n">3</span>Klik Tampilkan Data</span>
-        </div>
+        <ol class="steps" aria-label="Alur cepat analisis deret waktu">
+            <li class="step">
+                <div class="step-top">
+                    <span class="step-n">Langkah 1</span>
+                    <span class="step-kicker">Mulai</span>
+                </div>
+                <span class="step-title">Pilih Indikator Master</span>
+                <span class="step-desc">Tentukan data yang ingin ditelusuri dari daftar indikator.</span>
+            </li>
+            <li class="step">
+                <div class="step-top">
+                    <span class="step-n">Langkah 2</span>
+                    <span class="step-kicker">Bandingkan</span>
+                </div>
+                <span class="step-title">Pilih Tahun Data</span>
+                <span class="step-desc">Atur rentang tahun untuk melihat pergerakan angka.</span>
+            </li>
+            <li class="step">
+                <div class="step-top">
+                    <span class="step-n">Langkah 3</span>
+                    <span class="step-kicker">Selesai</span>
+                </div>
+                <span class="step-title">Klik Tampilkan Data</span>
+                <span class="step-desc">Grafik, laju tumbuh, dan tabel siap diunduh.</span>
+            </li>
+        </ol>
 
         <div class="grid grid-2">
             <article class="card">
@@ -966,454 +1310,8 @@
     try { sessionStorage.setItem('sipedas_prev', location.pathname + location.search); } catch (e) {}
     </script>
 
-    <!-- Motif menyambung: field dipanjangkan setinggi dokumen lalu enam
-         kurva digambar dengan viewBox 1:1 piksel supaya tidak melar dan
-         titik data tetap bundar. Bila skrip gagal jalan, SVG statis di
-         atas tetap berlaku (motif berhenti di satu layar). -->
-    <script>
-    (function () {
-        var field = document.querySelector('.glow-field');
-        if (!field) return;
-        var svg = field.querySelector('svg');
-        if (!svg) return;
-
-        /* Geometri kurva dihitung dari LEBAR jendela, bukan tinggi halaman,
-           supaya kemiringannya tetap landai di ukuran berapa pun. Tiap kurva
-           menanjak 0,34 x lebar dengan gelombang 0,11 x lebar; jumlahnya
-           disesuaikan agar rentangnya bertumpuk dari atas sampai bawah
-           halaman sehingga tidak ada section yang kosong. Titik masuk dan
-           keluar sengaja di luar tepi (-0,03 .. 1,03) supaya ujungnya tidak
-           tampak terpotong di tengah halaman. */
-        var SHADE = ['', ' is-amber', ' is-sky', '', ' is-amber', ' is-indigo'];
-        var TAU = 6.283185307;
-        /* Tiap kurva dibuat berbeda bentuk: frekuensi gelombang, tinggi,
-           harmonik kedua (belokan tak simetris), arah arus, dan lama
-           satu putaran. Enam kurva pertama memakai enam pola berbeda,
-           berikutnya berputar ulang sehingga motif tidak sekadar salinan. */
-        var SHAPE = [
-            { cycles: 1.6, mul: 1.00, h2: 0.35, dir: 1, loop: 26 },
-            { cycles: 2.5, mul: 0.72, h2: 0.00, dir: -1, loop: 21 },
-            { cycles: 3.3, mul: 1.15, h2: 0.48, dir: 1, loop: 31 },
-            { cycles: 2.0, mul: 0.86, h2: 0.22, dir: -1, loop: 18 },
-            { cycles: 2.9, mul: 1.24, h2: 0.42, dir: 1, loop: 24 },
-            { cycles: 1.3, mul: 0.64, h2: 0.12, dir: -1, loop: 16 }
-        ];
-
-        function curves(w, h, maxCount, isNarrow) {
-            /* Desain & animasi identik di semua perangkat: travel, amp,
-               frekuensi, dan fase dihitung dari LEBAR agar kemiringan
-               landai & gerakannya sama. Hanya penyebaran vertikal yang
-               disesuaikan supaya mencapai bagian bawah halaman. */
-            var travel = 0.34 * w;
-            var amp = 0.11 * w;
-            var list = [];
-
-            if (isNarrow) {
-                /* HP: desain gelombang (lebar, frekuensi, fase) sama persis
-                   dengan desktop. Jarak vertikal dihitung dari TINGGI halaman
-                   supaya N kurva terdistribusi merata dari hero sampai footer. */
-                var step = travel + amp;
-                var count = Math.ceil((h - travel) / step) + 1;
-                if (count < 4) count = 4;
-                if (count > 6) count = 6;
-                var vertStep = (h - travel) / (count - 1);
-                for (var i = 0; i < count; i++) {
-                    var s = SHAPE[i % 6];
-                    var ph = (i * 1.37) % TAU;
-                    list.push({
-                        cls: 'ln-' + 'abcdef'.charAt(i % 6),
-                        slot: i,
-                        base: -amp + i * vertStep,
-                        travel: travel,
-                        amp: amp * s.mul,
-                        amp2: amp * s.h2,
-                        cycles: s.cycles,
-                        cycles2: s.cycles * 1.73 + 0.4,
-                        phase0: ph,
-                        phase: ph,
-                        dir: s.dir,
-                        loop: s.loop,
-                        tone: SHADE[i % 6]
-                    });
-                }
-                return list;
-            }
-
-            /* Desktop: sebar otomatis sesuai tinggi halaman sampai cap 16. */
-            var step = travel + amp;
-            var count = Math.ceil((h - travel) / step) + 1;
-            if (count < 4) count = 4;
-            if (count > (maxCount || 16)) count = maxCount || 16;
-            for (var i = 0; i < count; i++) {
-                var s = SHAPE[i % 6];
-                var ph = (i * 1.37) % TAU;
-                list.push({
-                    cls: 'ln-' + 'abcdef'.charAt(i % 6),
-                    slot: i,
-                    base: -amp + i * step,
-                    travel: travel,
-                    amp: amp * s.mul,
-                    amp2: amp * s.h2,
-                    cycles: s.cycles,
-                    cycles2: s.cycles * 1.73 + 0.4,
-                    phase0: ph,
-                    phase: ph,
-                    dir: s.dir,
-                    loop: s.loop,
-                    tone: SHADE[i % 6]
-                });
-            }
-            return list;
-        }
-        /* Calon titik data disebar di sepanjang kurva; yang menabrak teks
-            atau kartu disembunyikan saat perhitungan tata letak. */
-        var NODE_AT = [0.08, 0.14, 0.30, 0.46, 0.62, 0.78, 0.90];
-        var NODE_MAX = 2;
-        /* Elemen yang tidak boleh ditindih titik data. */
-        var BLOCKS = 'h1,h2,h3,p,li,address,.stat,.btn,.card,'
-            + '.steps,.eyebrow,.footer-h,.footer-bottom,'
-            + '.contact,.footer-list,.hero-badge,.brand,.instansi,.cta-card,.site-header';
-
-        var NS = 'http://www.w3.org/2000/svg';
-        var STEPS = 24;
-        var paths = [];
-        var dots = [];
-
-        function point(cfg, t, w) {
-            var ph = cfg.phase;
-            return [
-                (-0.03 + t * 1.06) * w,
-                cfg.base + cfg.travel * t
-                    + cfg.amp * Math.sin(t * cfg.cycles * TAU + ph)
-                    + cfg.amp2 * Math.sin(t * cfg.cycles2 * TAU + ph * 2)
-            ];
-        }
-
-        /* Catmull-Rom diubah ke kubik agar gelombang halus tanpa sudut. */
-        function pathData(cfg, w) {
-            var pts = [], i, t;
-            for (i = 0; i <= STEPS; i++) {
-                t = i / STEPS;
-                pts.push(point(cfg, t, w));
-            }
-            var d = 'M' + pts[0][0].toFixed(1) + ',' + pts[0][1].toFixed(1);
-            for (i = 0; i < pts.length - 1; i++) {
-                var a = pts[i - 1] || pts[i];
-                var b = pts[i];
-                var c = pts[i + 1];
-                var e = pts[i + 2] || pts[i + 1];
-                d += 'C' + (b[0] + (c[0] - a[0]) / 6).toFixed(1) + ',' + (b[1] + (c[1] - a[1]) / 6).toFixed(1)
-                    + ' ' + (c[0] - (e[0] - b[0]) / 6).toFixed(1) + ',' + (c[1] - (e[1] - b[1]) / 6).toFixed(1)
-                    + ' ' + c[0].toFixed(1) + ',' + c[1].toFixed(1);
-            }
-            return d;
-        }
-
-        function structure(list) {
-            var defs = svg.querySelector('defs');
-            while (svg.firstChild) svg.removeChild(svg.firstChild);
-            if (defs) svg.appendChild(defs);
-
-            paths = [];
-            dots = [];
-            var group = document.createElementNS(NS, 'g');
-            group.setAttribute('class', 'ln-dots');
-            svg.appendChild(group);
-
-            list.forEach(function (cfg) {
-                /* Tiap kurva dibuat dua lapis: halo lebar transparan di belakang
-                   untuk memberi kesan lembut, lalu inti di depannya. */
-                var halo = document.createElementNS(NS, 'path');
-                halo.setAttribute('class', 'ln ' + cfg.cls + ' ln-halo');
-                halo.setAttribute('pathLength', '1000');
-                svg.appendChild(halo);
-                paths.push({ el: halo, cfg: cfg, isHalo: true });
-
-                var core = document.createElementNS(NS, 'path');
-                core.setAttribute('class', 'ln ' + cfg.cls);
-                core.setAttribute('pathLength', '1000');
-                svg.appendChild(core);
-                paths.push({ el: core, cfg: cfg, isHalo: false });
-
-                NODE_AT.forEach(function (at) {
-                    /* Geser posisi calon titik tiap kurva agar tidak berjajar
-                       vertikal pada satu sumbu x yang sama. */
-                    var t = at + cfg.slot * 0.13;
-                    if (t > 0.92) t -= 0.84;
-                    var haloC = document.createElementNS(NS, 'circle');
-                    haloC.setAttribute('class', 'halo' + cfg.tone);
-                    haloC.setAttribute('r', 18);
-                    var coreC = document.createElementNS(NS, 'circle');
-                    coreC.setAttribute('class', 'core' + cfg.tone);
-                    coreC.setAttribute('r', 7.5);
-                    group.appendChild(haloC);
-                    group.appendChild(coreC);
-                    dots.push({ halo: haloC, core: coreC, cfg: cfg, t: t });
-                });
-            });
-        }
-
-        /* Kotak isi halaman (dalam koordinat halaman) — titik data tidak
-           boleh menempel di atasnya supaya tidak dianggap bagian konten. */
-        function blockers() {
-            var els = document.querySelectorAll(BLOCKS);
-            var out = [];
-            for (var i = 0; i < els.length; i++) {
-                var r = els[i].getBoundingClientRect();
-                if (r.width < 1 || r.height < 1) continue;
-                out.push([
-                    r.left - 22,
-                    r.top + window.scrollY - 22,
-                    r.right + 22,
-                    r.bottom + window.scrollY + 22
-                ]);
-            }
-            return out;
-        }
-
-        function hit(blocks, x, y) {
-            for (var i = 0; i < blocks.length; i++) {
-                var b = blocks[i];
-                if (x > b[0] && x < b[2] && y > b[1] && y < b[3]) return true;
-            }
-            return false;
-        }
-
-        /* Rentang-y yang diblokir konten pada satu kolom x. Dipanen sekali
-           saat tata letak dihitung, lalu dipakai ulang tiap frame arus
-           supaya titik data bisa menyingkir ketika mengalir di atas teks. */
-        function blockedSpans(blocks, x) {
-            var out = [];
-            for (var i = 0; i < blocks.length; i++) {
-                var b = blocks[i];
-                if (x > b[0] - 26 && x < b[2] + 26) out.push([b[1], b[3]]);
-            }
-            return out;
-        }
-
-        function spanHit(spans, y) {
-            for (var i = 0; i < spans.length; i++) {
-                if (y > spans[i][0] && y < spans[i][1]) return true;
-            }
-            return false;
-        }
-
-        function place(item, p) {
-            var x = p[0].toFixed(1);
-            var y = p[1].toFixed(1);
-            item.halo.setAttribute('cx', x);
-            item.halo.setAttribute('cy', y);
-            item.core.setAttribute('cx', x);
-            item.core.setAttribute('cy', y);
-        }
-
-        function show(item, on) {
-            var v = on ? '' : 'none';
-            item.halo.setAttribute('display', v);
-            item.core.setAttribute('display', v);
-        }
-
-        /* Dua titik yang terlalu berdempetan dianggap ganda; titik yang
-           lebih dulu di urutan tetap dan pasangannya disisihkan sementara. */
-        function dedupHide() {
-            var hide = {};
-            var act = [];
-            var k;
-            for (k = 0; k < dots.length; k++) {
-                if (dots[k].ok && dots[k].free) act.push(k);
-            }
-            for (k = 0; k < act.length; k++) {
-                for (var j = k + 1; j < act.length; j++) {
-                    var a = dots[act[k]];
-                    var b = dots[act[j]];
-                    var dx = a.px - b.px;
-                    var dy = a.py - b.py;
-                    if (dx * dx + dy * dy < 2304) hide[act[j]] = true;
-                }
-            }
-            return hide;
-        }
-
-        function layout(w, h) {
-            paths.forEach(function (item) {
-                item.el.setAttribute('d', pathData(item.cfg, w));
-            });
-
-            var blocks = blockers();
-            var used = {};
-            dots.forEach(function (item) {
-                var p = point(item.cfg, item.t, w);
-                place(item, p);
-                item.px = p[0];
-                item.py = p[1];
-
-                var seen = used[item.cfg.cls] || 0;
-                var free = seen < NODE_MAX && p[1] > 14 && p[1] < h - 14
-                    && !hit(blocks, p[0], p[1]);
-                used[item.cfg.cls] = free ? seen + 1 : seen;
-                /* Titik yang sudah gugur sejak awal tidak akan muncul lagi
-                   saat arus berjalan; sisanya dipantau tiap frame. */
-                item.ok = free;
-                item.free = free;
-                item.on = false;
-                item.pending = 0;
-                item.spans = free ? blockedSpans(blocks, p[0]) : [];
-            });
-            var hid = dedupHide();
-            dots.forEach(function (item, idx) {
-                if (!item.ok) { show(item, false); return; }
-                item.on = item.free && !hid[idx];
-                show(item, item.on);
-            });
-        }
-
-        /* Di layar lebar motif full-page; di layar sempit tetap full-page
-           tapi dengan jumlah kurva dibatasi (~8) dan frame-rate diturunkan
-           agar tidak membebani perangkat bergerak. */
-        var narrow = window.matchMedia('(max-width: 760px)');
-        var resting = svg.innerHTML;
-        var built = false;
-        var lastW = 0;
-        var lastH = 0;
-        var prevNarrow = false;
-
-        function render() {
-            var w = field.clientWidth;
-            var h = field.clientHeight;
-            if (!w || !h) return;
-            if (!built || w !== lastW || h !== lastH || prevNarrow !== narrow.matches) {
-                if (built) field.classList.add('is-static');
-                structure(curves(w, h, narrow.matches ? 6 : 16, narrow.matches));
-                svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
-                svg.setAttribute('preserveAspectRatio', 'none');
-                built = true;
-                lastW = w;
-                lastH = h;
-                prevNarrow = narrow.matches;
-            }
-            layout(w, h);
-        }
-
-        function apply() {
-            if (narrow.matches) {
-                stopFlow();
-                field.classList.remove('is-static');
-                field.classList.add('is-full');
-                render();
-                if (flowReady) startFlow();
-                return;
-            }
-            field.classList.add('is-full');
-            render();
-            if (flowReady) startFlow();
-        }
-
-        /* ---------- Arus motif ----------
-           Fase tiap kurva dimajukan terus-menerus sehingga gelombang
-           berjalan seperti air dan kembali persis ke bentuk semula pada
-           akhir putaran. Tiap kurva memakai arah dan lama putaran yang
-           berbeda supaya motif tidak bergerak seragam. Titik data ikut
-           mengalir, lalu menyingkir sendiri bila melewati teks/kartu. */
-        var motionOK = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        var flowReady = false;
-        var flowDead = false;
-        var rafId = 0;
-        var flowStart = 0;
-        var lastTick = 0;
-        var slowRun = 0;
-
-        function flowStep(now) {
-            rafId = window.requestAnimationFrame(flowStep);
-            if (document.hidden) { lastTick = now; slowRun = 0; return; }
-            /* Batasi refresh di HP (~15fps) agar ringan; desktop cap 30fps
-               cukup untuk gelombang yang bergerak lambat (periode 16–31 detik)
-               tanpa membebani GPU & baterai. */
-            var GAP = narrow.matches ? 66 : 33;
-            var gap = now - lastTick;
-            if (GAP && gap < GAP) return;
-            lastTick = now;
-            /* Pengawas kinerja: bila frame lambat terus-menerus, motif dihentikan
-               dan dibiarkan statis agar halaman tetap lancar. */
-            if (gap > 120) { slowRun += 1; } else { slowRun = 0; }
-            if (slowRun > 40) { stopFlow(); flowDead = true; return; }
-
-            var w = lastW;
-            var h = lastH;
-            if (!w || !h) return;
-            var secs = (now - flowStart) / 1000;
-            var i, item, d, p, free;
-            for (i = 0; i < paths.length; i++) {
-                item = paths[i];
-                item.cfg.phase = item.cfg.phase0
-                    + item.cfg.dir * (secs / item.cfg.loop) * TAU;
-                item.el.setAttribute('d', pathData(item.cfg, w));
-            }
-            for (i = 0; i < dots.length; i++) {
-                d = dots[i];
-                if (!d.ok) continue;
-                p = point(d.cfg, d.t, w);
-                d.px = p[0];
-                d.py = p[1];
-                free = p[1] > 14 && p[1] < h - 14 && !spanHit(d.spans, p[1]);
-                d.free = free;
-                place(d, p);
-            }
-            var hid = dedupHide();
-            for (i = 0; i < dots.length; i++) {
-                d = dots[i];
-                if (!d.ok) continue;
-                var want = d.free && !hid[i];
-                if (want && !d.on) {
-                    if (!d.pending) d.pending = now;
-                    if (now - d.pending > 260) { d.on = true; show(d, true); }
-                } else if (!want && d.on) {
-                    d.on = false;
-                    d.pending = 0;
-                    show(d, false);
-                } else if (!want) {
-                    d.pending = 0;
-                } else {
-                    d.pending = 0;
-                }
-            }
-        }
-
-        function startFlow() {
-            if (rafId || flowDead || !motionOK || !built) return;
-            flowStart = window.performance ? performance.now() : Date.now();
-            lastTick = flowStart;
-            slowRun = 0;
-            rafId = window.requestAnimationFrame(flowStep);
-        }
-
-        function stopFlow() {
-            if (rafId) {
-                window.cancelAnimationFrame(rafId);
-                rafId = 0;
-            }
-        }
-
-        apply();
-
-        /* Jaring pengaman: bila animasi coret tidak ikut berjalan (tab
-           latensi, dsb.), garis tetap dipastikan tampil penuh. */
-        window.setTimeout(function () { field.classList.add('is-static'); }, 4200);
-
-        /* Arus dinyalakan setelah garis selesai menggambar diri. */
-        window.setTimeout(function () { flowReady = true; startFlow(); }, 3400);
-
-        var timer = null;
-        function schedule() {
-            if (timer) window.clearTimeout(timer);
-            timer = window.setTimeout(apply, 160);
-        }
-        window.addEventListener('resize', schedule);
-        window.addEventListener('load', schedule);
-        if (document.fonts && document.fonts.ready) document.fonts.ready.then(schedule);
-        if (window.ResizeObserver) new window.ResizeObserver(schedule).observe(document.body);
-    })();
-    </script>
-
+    <script src="/static/hero_nodes.js"></script>
+    <script src="/static/map_sketch.js"></script>
 
 </body>
 </html>

@@ -1,4 +1,7 @@
+import json
 import logging
+import math
+import os
 import re
 import threading
 import time
@@ -7,9 +10,11 @@ from collections import defaultdict
 import models
 from database import get_db
 from fastapi import APIRouter, Depends, Response
+from services.text_utils import CATEGORIES, category_label, category_slug_for_table
 from sqlalchemy import func, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
+from services.text_utils import parse_indonesian_number
 
 logger = logging.getLogger(__name__)
 
@@ -43,19 +48,378 @@ def _format_id(n: int) -> str:
     return f"{n:,}".replace(",", ".")
 
 
-def _year_range_label(years: list) -> str | None:
-    clean = sorted({int(y) for y in years if y})
-    if not clean:
+# =====================================================================
+# DATA HERO LANDING - peta kecamatan + kartu indikator.
+# Semua angka dibaca dari DB (DataTable/TableRow). Bila DB mati atau
+# tabel tidak ditemukan, kembalikan objek dengan "ok": False agar hero
+# tetap tampil tanpa peta (fallback angka statis di template).
+# =====================================================================
+
+_GEOJSON_PATH = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+    "frontend",
+    "static",
+    "tasikmalaya_kec.geojson",
+)
+
+_HERO_DENS_CACHE = None
+_HERO_DENS_TIME = 0
+_HERO_IND_CACHE = None
+_HERO_IND_TIME = 0
+
+
+def _find_table_by_keywords(db: Session, doc_id: int, keywords: tuple, exclude: tuple = ()) -> models.DataTable | None:
+    for t in db.query(models.DataTable).filter(models.DataTable.document_id == doc_id).all():
+        low = (t.table_name or "").lower()
+        if all(k in low for k in keywords) and not any(x in low for x in exclude):
+            return t
+    return None
+
+
+def _build_density_map(db: Session) -> dict | None:
+    """Peta kepadatan penduduk per kecamatan dari tabel 3.1.1 terbaru."""
+    doc = (
+        db.query(models.Document)
+        .filter(models.Document.data_year.isnot(None))
+        .order_by(models.Document.data_year.desc())
+        .first()
+    )
+    if not doc:
         return None
-    if len(clean) == 1:
-        return str(clean[0])
-    return f"{clean[0]}–{clean[-1]}"
+    t = _find_table_by_keywords(db, doc.id, ("kepadatan", "menurut kecamatan"))
+    if not t:
+        t = _find_table_by_keywords(db, doc.id, ("jumlah penduduk", "kepadatan"))
+    if not t:
+        return None
+    headers = t.headers or []
+    # Kolom kecamatan = kolom pertama; kolom kepadatan = yang mengandung kata kunci.
+    idx_kec = 0
+    idx_kepad = None
+    for i, h in enumerate(headers):
+        if "kepadatan" in (h or "").lower():
+            idx_kepad = i
+            break
+    if idx_kepad is None:
+        return None
+    data = {}
+    total = None
+    for r in db.query(models.TableRow).filter(models.TableRow.table_id == t.id).all():
+        d = r.data or {}
+        name = str(d.get(headers[idx_kec], "")).strip()
+        if not name:
+            continue
+        if name.lower().startswith("kabupaten"):
+            total = d.get(headers[idx_kepad])
+            continue
+        val = parse_indonesian_number(d.get(headers[idx_kepad]))
+        if val is not None:
+            data[name] = val
+    return {
+        "ok": bool(data),
+        "data": data,
+        "total": parse_indonesian_number(total) if total is not None else None,
+        "year": doc.data_year,
+        "doc": doc.filename,
+    }
+
+
+def _build_indicators(db: Session) -> dict:
+    """Kartu indikator utama: PDRB per kapita, pertumbuhan PDRB, IPM."""
+    doc = (
+        db.query(models.Document)
+        .filter(models.Document.data_year.isnot(None))
+        .order_by(models.Document.data_year.desc())
+        .first()
+    )
+    out = {"ok": False, "pdrb_per_kapita": None, "pdrb_growth": None, "ipm": None, "year": None}
+    if not doc:
+        return out
+    out["year"] = doc.data_year
+
+    # PDRB harga berlaku menurut lapangan usaha -> baris total PDB (juta rupiah).
+    t_pdrb = _find_table_by_keywords(db, doc.id, ("produk domestik regional bruto", "harga berlaku", "lapangan usaha"))
+    if t_pdrb:
+        headers = t_pdrb.headers or []
+        years = t_pdrb.years or []
+        n_year = len(years) - 1 if years and str(years[0]).lower() == "tahun" else len(years)
+        idx_last = max(0, n_year - 1)
+        for r in db.query(models.TableRow).filter(models.TableRow.table_id == t_pdrb.id).all():
+            d = r.data or {}
+            name = str(list(d.values())[0] if d else "").lower()
+            if "produk domestik bruto" in name and "non minyak" not in name and "non pe" not in name:
+                total = parse_indonesian_number(list(d.values())[idx_last + 1] if len(d.values()) > idx_last + 1 else None)
+                if total:
+                    # total dalam juta rupiah -> rupiah per kapita.
+                    out["pdrb_total_juta"] = total
+                    break
+        # jumlah penduduk -> PDRB per kapita.
+        t_pop = _find_table_by_keywords(db, doc.id, ("jumlah penduduk", "kepadatan", "menurut kecamatan"))
+        pop_total = None
+        if t_pop:
+            h_pop = t_pop.headers or []
+            idx_pop = next((i for i, h in enumerate(h_pop) if "jumlah penduduk" in (h or "").lower()), None)
+            if idx_pop is not None:
+                for r in db.query(models.TableRow).filter(models.TableRow.table_id == t_pop.id).all():
+                    d = r.data or {}
+                    name = str(d.get(h_pop[0], "")).strip().lower()
+                    if name.startswith("kabupaten"):
+                        pop_total = parse_indonesian_number(d.get(h_pop[idx_pop]))
+                        break
+        if out.get("pdrb_total_juta") and pop_total:
+            out["pdrb_per_kapita"] = int(round(out["pdrb_total_juta"] * 1_000_000 / pop_total))
+
+    # Laju pertumbuhan PDRB konstan -> persen terbaru.
+    t_grow = _find_table_by_keywords(db, doc.id, ("laju pertumbuhan produk domestik regional bruto", "konstan"))
+    if t_grow:
+        for r in db.query(models.TableRow).filter(models.TableRow.table_id == t_grow.id).all():
+            d = r.data or {}
+            name = str(list(d.values())[0] if d else "").lower()
+            if "produk domestik bruto" in name:
+                vals = list(d.values())
+                # Ambil persen terakhir yang ada (kolom tahun terbaru).
+                for v in reversed(vals[1:]):
+                    p = parse_indonesian_number(v)
+                    if p is not None:
+                        out["pdrb_growth"] = p
+                        break
+                break
+
+    # IPM Kabupaten Tasikmalaya -> nilai terbaru.
+    t_ipm = _find_table_by_keywords(db, doc.id, ("indeks pembangunan manusia",))
+    if t_ipm:
+        h_ipm = t_ipm.headers or []
+        for r in db.query(models.TableRow).filter(models.TableRow.table_id == t_ipm.id).all():
+            d = r.data or {}
+            name = str(d.get(h_ipm[0], "")).strip().lower() if h_ipm else ""
+            if "tasikmalaya" in name:
+                for v in reversed(list(d.values())[1:]):
+                    p = parse_indonesian_number(v)
+                    if p is not None:
+                        out["ipm"] = p
+                        break
+                break
+
+    out["ok"] = out["pdrb_per_kapita"] is not None or out["ipm"] is not None or out["pdrb_growth"] is not None
+    return out
+
+
+def landing_hero_geo(db: Session) -> dict | None:
+    """Ringkasan peta + indikator untuk hero landing (cache 60 detik)."""
+    global _HERO_DENS_CACHE, _HERO_DENS_TIME, _HERO_IND_CACHE, _HERO_IND_TIME
+    now = time.time()
+    with _CHART_CACHE_LOCK:
+        dens_ok = _HERO_DENS_CACHE is not None and (now - _HERO_DENS_TIME) < _LANDING_TTL
+        ind_ok = _HERO_IND_CACHE is not None and (now - _HERO_IND_TIME) < _LANDING_TTL
+        if dens_ok and ind_ok:
+            return {"density": _HERO_DENS_CACHE, "indicators": _HERO_IND_CACHE}
+
+    dens = _HERO_DENS_CACHE if dens_ok else None
+    ind = _HERO_IND_CACHE if ind_ok else None
+    try:
+        if dens is None:
+            dens = _build_density_map(db)
+            if dens is not None:
+                with _CHART_CACHE_LOCK:
+                    _HERO_DENS_CACHE = dens
+                    _HERO_DENS_TIME = now
+        if ind is None:
+            ind = _build_indicators(db)
+            with _CHART_CACHE_LOCK:
+                _HERO_IND_CACHE = ind
+                _HERO_IND_TIME = now
+    except (SQLAlchemyError, AttributeError, TypeError, ValueError):
+        logger.debug("Gagal menyusun landing_hero_geo", exc_info=True)
+        return {"density": dens, "indicators": ind or {"ok": False}}
+    return {"density": dens, "indicators": ind or {"ok": False}}
+
+
+# Kelas kepadatan (jiwa/km2) -> warna biru sistem, terang ke gelap.
+_DENS_CLASSES = (
+    (200, "#dbeafe", "< 200"),
+    (400, "#bfdbfe", "200 - 399"),
+    (600, "#93c5fd", "400 - 599"),
+    (800, "#60a5fa", "600 - 799"),
+    (None, "#2563eb", "800 +"),
+)
+
+
+def _dens_bucket(val: float | None) -> int:
+    if val is None:
+        return 0
+    for i, (limit, _c, _l) in enumerate(_DENS_CLASSES):
+        if limit is None or val < limit:
+            return i
+    return len(_DENS_CLASSES) - 1
+
+
+def _ring_path(ring: list, project) -> str:
+    if not ring:
+        return ""
+    pts = []
+    for lon, lat in ring:
+        x, y = project(lon, lat)
+        pts.append(f"{x:.1f},{y:.1f}")
+    return "M" + "L".join(pts) + "Z"
+
+
+def _geom_paths(geom: dict, project) -> list[str]:
+    gtype = (geom or {}).get("type")
+    coords = (geom or {}).get("coordinates") or []
+    out = []
+    if gtype == "Polygon":
+        for ring in coords:
+            out.append(_ring_path(ring, project))
+    elif gtype == "MultiPolygon":
+        for poly in coords:
+            for ring in poly:
+                out.append(_ring_path(ring, project))
+    return [p for p in out if p]
+
+
+def landing_map_svg(db: Session) -> dict | None:
+    """Peta choropleth kepadatan 39 kecamatan sebagai SVG inline (cache 60 detik).
+
+    Diprosejeksikan secara equirectangular ke kotak 320x300. Warna diambil
+    dari kelas kepadatan. Setiap jalur membawa ``<title>`` sehingga hover
+    menampilkan tooltip bawaan peramban tanpa JavaScript.
+    """
+    global _HERO_DENS_CACHE, _HERO_DENS_TIME
+    now = time.time()
+    with _CHART_CACHE_LOCK:
+        if _HERO_DENS_CACHE is not None and (now - _HERO_DENS_TIME) < _LANDING_TTL:
+            dens = _HERO_DENS_CACHE
+        else:
+            dens = None
+    if dens is None:
+        try:
+            dens = _build_density_map(db)
+        except (SQLAlchemyError, AttributeError, TypeError, ValueError):
+            logger.debug("Gagal membangun peta kepadatan", exc_info=True)
+            return None
+        if dens is not None:
+            with _CHART_CACHE_LOCK:
+                _HERO_DENS_CACHE = dens
+                _HERO_DENS_TIME = now
+    if not dens or not dens.get("ok"):
+        return None
+
+    try:
+        with open(_GEOJSON_PATH, "r", encoding="utf-8") as f:
+            geo = json.load(f)
+    except (OSError, ValueError):
+        logger.warning("GeoJSON kecamatan tidak dapat dibaca", exc_info=True)
+        return None
+
+    feats = geo.get("features") or []
+    if not feats:
+        return None
+
+    # Kotak batas dari seluruh koordinat.
+    xs, ys = [], []
+    for f in feats:
+        g = f.get("geometry") or {}
+        coords = g.get("coordinates") or []
+        stack = [coords]
+        while stack:
+            node = stack.pop()
+            if not node:
+                continue
+            if isinstance(node[0], (int, float)):
+                xs.append(float(node[0]))
+                ys.append(float(node[1]))
+            else:
+                stack.extend(node)
+    if not xs or not ys:
+        return None
+    minx, maxx = min(xs), max(xs)
+    miny, maxy = min(ys), max(ys)
+    w, h, pad = 320.0, 300.0, 6.0
+    spanx = (maxx - minx) or 1.0
+    spany = (maxy - miny) or 1.0
+    scale = min((w - 2 * pad) / spanx, (h - 2 * pad) / spany)
+    offx = (w - spanx * scale) / 2.0
+    offy = (h - spany * scale) / 2.0
+
+    def project(lon, lat):
+        return ((lon - minx) * scale + offx, (maxy - lat) * scale + offy)
+
+    data = dens.get("data") or {}
+    # Peta kunci ternormalisasi (tanpa spasi, huruf kecil) supaya ejaan
+    # GeoJSON ("Panca Tengah") cocok dengan nama DB ("Pancatengah").
+    norm = {re.sub(r"\s+", "", k).lower(): v for k, v in data.items()}
+    # Nama kanonik dari DB (mis. "Pancatengah", "Tanjungjaya") dipakai
+    # sebagai label agar ejaan persis sama dengan sumber data.
+    canon = {re.sub(r"\s+", "", k).lower(): k for k in data}
+    paths = []
+    for f in feats:
+        name = str((f.get("properties") or {}).get("kecamatan", "")).strip()
+        if not name:
+            continue
+        val = data.get(name)
+        key = re.sub(r"\s+", "", name).lower()
+        if val is None:
+            val = norm.get(key)
+        bucket = _dens_bucket(val)
+        d = " ".join(_geom_paths(f.get("geometry") or {}, project))
+        if not d:
+            continue
+        disp = canon.get(key, re.sub(r"\s+", "", name))
+        label = f"{disp}: {int(val)} jiwa/km2" if val is not None else f"{disp}: data tidak tersedia"
+        paths.append({"name": disp, "d": d, "fill": _DENS_CLASSES[bucket][1], "title": label})
+
+    legend = [{"label": _DENS_CLASSES[i][2], "fill": _DENS_CLASSES[i][1]} for i in range(len(_DENS_CLASSES))]
+    return {
+        "ok": True,
+        "paths": paths,
+        "legend": legend,
+        "total": dens.get("total"),
+        "year": dens.get("year"),
+        "count": len(paths),
+    }
+
+
+def _data_year_range_label(db: Session, docs: list | None = None) -> str | None:
+    """Rentang tahun DATA aktual (bukan tahun publikasi).
+
+    Sumber: kolom ``DataTable.years`` (tahun per kolom header), karena tahun
+    kejadian riil bisa jauh lebih tua dari tahun terbit publikasi (mis.
+    publikasi 2025 memuat deret 2016-2024). Hanya butuh min — max diisi dari
+    ``Document.data_year`` terbaru agar artefak parsing (mis. label "2026"
+    pada tabel vertikal yang datanya mentok 2025) tidak ikut tampil.
+    """
+    lo = None
+    try:
+        rows = db.query(models.DataTable.years).all()
+        for (years,) in rows:
+            for y in years or []:
+                m = re.search(r"\b(19\d{2}|20\d{2})\b", str(y))
+                if not m:
+                    continue
+                yr = int(m.group(1))
+                if 1900 <= yr <= 2100 and (lo is None or yr < lo):
+                    lo = yr
+    except SQLAlchemyError:
+        return None
+
+    hi = None
+    try:
+        data_years = [y for (y,) in db.query(models.Document.data_year).all() if y]
+        if data_years:
+            hi = max(data_years)
+    except SQLAlchemyError:
+        hi = None
+
+    if lo is None:
+        return None
+    if hi is None or hi <= lo:
+        return str(lo)
+    return f"{lo}-{hi}"
 
 
 def landing_overview(db: Session) -> dict | None:
     """Ringkasan singkat untuk halaman landing.
 
-    Sengaja murah: hanya COUNT dan rentang tahun publikasi — tidak pernah
+    Sengaja murah: hanya COUNT dan rentang tahun DATA aktual — tidak pernah
     menjalankan poin data besar seperti ``get_dashboard_stats``. Hasilnya
     di-cache 60 detik, dan setiap kegagalan mengembalikan ``None`` tanpa
     di-cache agar landing tetap tampil walau database sedang bermasalah.
@@ -83,17 +447,12 @@ def landing_overview(db: Session) -> dict | None:
             docs = payload.get("total_docs")
             tables = payload.get("total_tables")
             rows = payload.get("total_rows")
-            raw_range = payload.get("year_range")
-            if isinstance(raw_range, str) and "-" in raw_range:
-                year_range = _year_range_label(raw_range.split("-"))
-            elif raw_range:
-                year_range = str(raw_range)
+            year_range = payload.get("data_year_range")
         else:
             docs = db.query(models.Document).count()
-            tables = db.query(models.ExtractedTable).count()
+            tables = db.query(models.DataTable).count()
             rows = db.query(models.TableRow).count()
-            years = [y for (y,) in db.query(models.Document.year).all()]
-            year_range = _year_range_label(years)
+            year_range = _data_year_range_label(db)
 
         if docs is None or tables is None or rows is None:
             return None
@@ -137,7 +496,7 @@ def get_dashboard_stats(response: Response, db: Session = Depends(get_db)):
         logger.debug("Tabel dashboard_cache belum tersedia, menggunakan kalkulasi langsung")
 
     total_docs = db.query(models.Document).count()
-    total_tables = db.query(models.ExtractedTable).count()
+    total_tables = db.query(models.DataTable).count()
     total_rows = db.query(models.TableRow).count()
     total_anomalies = db.query(models.TableRow).filter(models.TableRow.is_anomaly == True).count()
     
@@ -160,7 +519,7 @@ def get_dashboard_stats(response: Response, db: Session = Depends(get_db)):
     doc_years = [d.year for d in db.query(models.Document.year).all() if d.year]
     year_range = f"{min(doc_years)} - {max(doc_years)}" if doc_years else "2023 - 2026"
     
-    all_table_names = db.query(models.ExtractedTable.table_name).all()
+    all_table_names = db.query(models.DataTable.table_name).all()
     detected_babs = set()
     for (tname,) in all_table_names:
         m = re.search(r'Tabel\s+(\d+)\.', tname or '')
@@ -211,10 +570,10 @@ def get_chart_stats(response: Response, db: Session = Depends(get_db)):
 
     results = db.query(
         models.Document.year,
-        func.count(models.ExtractedTable.id)
+        func.count(models.DataTable.id)
     ).join(
-        models.ExtractedTable, 
-        models.Document.id == models.ExtractedTable.document_id
+        models.DataTable, 
+        models.Document.id == models.DataTable.document_id
     ).group_by(
         models.Document.year
     ).order_by(
@@ -237,43 +596,19 @@ def get_chart_stats(response: Response, db: Session = Depends(get_db)):
         years = ["2022", "2023", "2024", "2025", "2026"]
         table_counts = [15, 28, 42, 65, 80]
     
-    cat_counts = {
-        "Sosial & Kesejahteraan": 0,
-        "Ekonomi & PDRB": 0,
-        "Pertanian & Lingkungan": 0,
-        "Pemerintahan & Wilayah": 0
-    }
-    
-    all_tables = db.query(models.ExtractedTable.table_name).all()
+    cat_counts = {c["label"]: 0 for c in CATEGORIES}
+
+    all_tables = db.query(models.DataTable.table_name).all()
     for (tname,) in all_tables:
-        m = re.search(r'Tabel\s+(\d+)\.', tname or '')
-        b = int(m.group(1)) if m else None
-        if b in [3, 4, 5, 6]:
-            cat_counts["Sosial & Kesejahteraan"] += 1
-        elif b in [1, 7, 8]:
-            cat_counts["Pertanian & Lingkungan"] += 1
-        elif b in [9, 10, 11, 12, 13]:
-            cat_counts["Ekonomi & PDRB"] += 1
-        elif b in [2]:
-            cat_counts["Pemerintahan & Wilayah"] += 1
-        else:
-            tn = (tname or "").lower()
-            if any(w in tn for w in ["penduduk", "sosial", "didik", "sehat", "miskin", "agama"]):
-                cat_counts["Sosial & Kesejahteraan"] += 1
-            elif any(w in tn for w in ["tani", "kebun", "hutan", "ikan", "iklim", "letak"]):
-                cat_counts["Pertanian & Lingkungan"] += 1
-            elif any(w in tn for w in ["pdrb", "ekonomi", "harga", "dagang", "industri", "hotel", "wisata"]):
-                cat_counts["Ekonomi & PDRB"] += 1
-            else:
-                cat_counts["Pemerintahan & Wilayah"] += 1
+        cat_counts[category_label(category_slug_for_table(tname))] += 1
         
     row_counts_raw = (
         db.query(
             models.Document.year,
             func.count(models.TableRow.id)
         )
-        .join(models.ExtractedTable, models.Document.id == models.ExtractedTable.document_id)
-        .join(models.TableRow, models.ExtractedTable.id == models.TableRow.table_id)
+        .join(models.DataTable, models.Document.id == models.DataTable.document_id)
+        .join(models.TableRow, models.DataTable.id == models.TableRow.table_id)
         .group_by(models.Document.year)
         .all()
     )
@@ -285,8 +620,8 @@ def get_chart_stats(response: Response, db: Session = Depends(get_db)):
     doc_points_dict = defaultdict(int)
     
     tabs = (
-        db.query(models.ExtractedTable.id, models.ExtractedTable.years, models.Document.year)
-        .join(models.Document, models.ExtractedTable.document_id == models.Document.id)
+        db.query(models.DataTable.id, models.DataTable.years, models.Document.year)
+        .join(models.Document, models.DataTable.document_id == models.Document.id)
         .all()
     )
 
@@ -464,3 +799,49 @@ def get_chart_stats(response: Response, db: Session = Depends(get_db)):
         _CHART_CACHE_TIME = time.time()
 
     return res_chart
+
+
+@router.get("/categories")
+def list_categories(response: Response, db: Session = Depends(get_db)):
+    """Daftar 4 kategori portal + jumlah tabel (sumber tunggal text_utils)."""
+    response.headers["Cache-Control"] = "public, s-maxage=300, stale-while-revalidate=600"
+    counts = {c["slug"]: 0 for c in CATEGORIES}
+    rows = db.query(models.DataTable.table_name).all()
+    for (tname,) in rows:
+        counts[category_slug_for_table(tname)] += 1
+    return {
+        "status": "success",
+        "data": [
+            {"slug": c["slug"], "label": c["label"], "babs": c["babs"], "tables": counts[c["slug"]]}
+            for c in CATEGORIES
+        ],
+    }
+
+
+@router.get("/categories/{slug}/tables")
+def tables_by_category(slug: str, response: Response, year: int | None = None, db: Session = Depends(get_db)):
+    """Daftar tabel per kategori (filter opsional ?year=)."""
+    response.headers["Cache-Control"] = "public, s-maxage=300, stale-while-revalidate=600"
+    slugs = {c["slug"] for c in CATEGORIES}
+    if slug not in slugs:
+        from fastapi import HTTPException
+        raise HTTPException(status_code=404, detail="Kategori tidak dikenal")
+    q = db.query(models.DataTable, models.Document).join(
+        models.Document, models.DataTable.document_id == models.Document.id
+    )
+    if year:
+        q = q.filter(models.Document.year == year)
+    out = []
+    for t, d in q.all():
+        if category_slug_for_table(t.table_name) != slug:
+            continue
+        out.append({
+            "table_id": t.id,
+            "table_name": t.table_name,
+            "document_id": d.id,
+            "document_name": d.filename,
+            "year": d.year,
+            "data_year": d.data_year,
+        })
+    out.sort(key=lambda r: (r["year"] or 0, r["table_name"] or ""))
+    return {"status": "success", "data": out}

@@ -1402,20 +1402,6 @@ document.addEventListener("DOMContentLoaded", async () => {
         }, 30000);
     }
 
-    
-
-    setupDropZone('pdf-drop-zone', 'pdf-file', (file) => {
-
-        const dt = new DataTransfer(); dt.items.add(file); document.getElementById('pdf-file').files = dt.files;
-
-        const txt = document.getElementById('pdf-drop-text');
-
-        if (txt) txt.innerHTML = `<i class="bi bi-file-earmark-pdf" style="font-size:1.4rem;"></i><br><strong>${escHtml(file.name)}</strong>`;
-
-    });
-
-
-
     __excelDragFiles = [];
 
     setupDropZone('excel-drop-zone', 'import-file', (filesList) => {
@@ -1498,86 +1484,6 @@ document.addEventListener("DOMContentLoaded", async () => {
 
 
 
-    document.getElementById("upload-form").addEventListener("submit", async (e) => {
-
-        e.preventDefault();
-
-        const formData = new FormData(e.target);
-
-        const btn = e.target.querySelector('button[type="submit"]');
-
-        btn.disabled = true;
-
-        const pdfBar = document.getElementById('pdf-upload-bar');
-
-        const pdfProgress = document.getElementById('pdf-upload-progress');
-
-        const pdfStatus = document.getElementById('pdf-upload-status');
-
-        if (pdfProgress) pdfProgress.style.display = 'block';
-
-        if (pdfBar) { pdfBar.style.width = '0%'; pdfBar.classList.add('progress-bar-animated'); pdfBar.classList.remove('bg-success','bg-danger'); }
-
-        if (pdfStatus) pdfStatus.textContent = 'Mengunggah...';
-
-
-
-        Swal.fire({ title: 'Mengunggah PDF...', text: 'Mohon tunggu sebentar', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
-
-
-
-        try {
-
-            const res = await uploadWithProgress(`${API_BASE}/documents`, formData, pdfBar, pdfStatus);
-
-            Swal.close();
-
-            if (res.ok) {
-
-                const doc = await res.json();
-
-                await loadDocuments();
-
-                await populateDocumentList();
-                notifyDataChange('document');
-
-                Swal.fire("Berhasil", "Upload sukses! Silakan masukkan rentang halaman lalu klik Ekstrak.", "success");
-
-                document.getElementById('pdf-file').value = '';
-
-                const txt = document.getElementById('pdf-drop-text');
-
-                if (txt) txt.innerHTML = '<i class="bi bi-cloud-arrow-up" style="font-size:1.4rem;"></i><br>Seret & lepas PDF di sini, atau klik untuk pilih file';
-
-                if (pdfProgress) pdfProgress.style.display = 'none';
-
-            } else {
-
-                showToast("error", "Gagal", "Gagal mengunggah PDF.");
-
-                if (pdfStatus) pdfStatus.textContent = 'Gagal';
-
-                if (pdfBar) { pdfBar.classList.remove('progress-bar-animated'); pdfBar.classList.add('bg-danger'); }
-
-            }
-
-        } catch (err) {
-
-            Swal.close();
-
-            showToast("error", "Gagal", "Terjadi kesalahan upload.");
-
-            if (pdfStatus) pdfStatus.textContent = 'Error';
-
-        } finally {
-
-            btn.textContent = "Upload & Proses";
-
-            btn.disabled = false;
-
-        }
-
-    });
 
 });
 
@@ -1611,7 +1517,7 @@ function checkRoleAccess(targetPage) {
 
         const titles = {
 
-            publikasi: 'Ekstraksi PDF',
+            publikasi: 'Publikasi',
 
             import: 'Import Excel',
 
@@ -3817,159 +3723,50 @@ async function loadDocuments() {
 
     const listEl = document.getElementById("docs-list");
 
-
-
-    // Simpan input user saat ini (agar tidak hilang saat auto-refresh)
-
-    const savedInputs = {};
-
-    document.querySelectorAll("input[id^='start-']").forEach(inp => savedInputs[inp.id] = inp.value);
-
-    document.querySelectorAll("input[id^='end-']").forEach(inp => savedInputs[inp.id] = inp.value);
-
-    document.querySelectorAll("select[id^='select-bab-']").forEach(sel => savedInputs[sel.id] = sel.value);
-
-    
+    if (!listEl) return;
 
     listEl.innerHTML = "";
 
-    
 
-    // Filter HANYA dokumen PDF asli (file .pdf). Dokumen hasil template Excel (.xlsx) dikelola di menu Import Excel.
 
-    const pdfDocs = docs.filter(doc => (doc.filename || "").toLowerCase().endsWith(".pdf"));
-
-    
-
-    if (pdfDocs.length === 0) {
+    if (!docs.length) {
 
         listEl.innerHTML = `
-
             <div class="text-center py-4 text-muted">
-
-                <i class="bi bi-file-earmark-pdf" style="font-size:2.2rem; opacity:0.4;"></i>
-
-                <div class="mt-2 fw-semibold">Belum ada file buku PDF yang diunggah</div>
-
-                <small class="text-muted">Unggah file PDF publikasi BPS melalui form di atas untuk mulai ekstraksi bab dan tabel.</small>
-
+                <i class="bi bi-journal-text" style="font-size:2.2rem; opacity:0.4;"></i>
+                <div class="mt-2 fw-semibold">Belum ada publikasi terdaftar</div>
+                <small class="text-muted">Klik "Tambah Publikasi Baru" untuk mendaftarkan buku publikasi BPS.</small>
             </div>
-
         `;
 
         return;
 
     }
 
-    
-
-    pdfDocs.forEach(doc => {
-
-        let statusBadge = '';
-
-        if (doc.status === 'ready') statusBadge = '<span style="background:var(--badge-green-bg, #dcfce7);color:var(--badge-green-text, #15803d);padding:4px 10px;border-radius:20px;font-size:0.75rem;font-weight:700;">✓ Siap</span>';
-
-        else if (doc.status.startsWith('extracting')) statusBadge = '<span style="background:var(--warning-light, #fef3c7);color:var(--warning-dark, #b45309);padding:4px 10px;border-radius:20px;font-size:0.75rem;font-weight:700;">⏳ Ekstraksi...</span>';
-
-        else if (doc.status.startsWith('error')) statusBadge = `<span style="background:var(--danger-light, #fee2e2);color:var(--danger-dark, #b91c1c);padding:4px 10px;border-radius:20px;font-size:0.75rem;font-weight:700;" title="${escHtml(doc.status)}">⚠️ Gagal</span>`;
-
-        else statusBadge = `<span style="background:var(--bg-hover, #f1f5f9);color:var(--text-secondary, #475569);padding:4px 10px;border-radius:20px;font-size:0.75rem;font-weight:700;">${doc.status.toUpperCase()}</span>`;
 
 
+    docs.forEach(doc => {
 
-        let actionsHtml = "";
-
-        if (doc.status === "ready" || doc.status.startsWith("error") || doc.status === "pending") {
-
-            actionsHtml = `
-
-                <div class="mt-2">
-
-                    <select id="select-bab-${doc.id}" class="form-select form-select-sm">
-
-                        <option value="">Memuat daftar bab...</option>
-
-                    </select>
-
-                </div>
-
-                <div class="d-flex gap-2 mt-2 flex-wrap">
-
-                    <button onclick="detectToc(${doc.id})" class="btn btn-success btn-sm">Deteksi Bab Otomatis</button>
-
-                    <button onclick="openTocEditor(${doc.id}, '${doc.filename}')" class="btn btn-outline-primary btn-sm">Edit Bab Manual</button>
-
-                </div>
-
-                <div class="d-flex gap-2 mt-2 align-items-center flex-wrap">
-
-                    <input type="number" id="start-${doc.id}" placeholder="Hal Awal" class="form-control form-control-sm" style="width:90px;">
-
-                    <input type="number" id="end-${doc.id}" placeholder="Hal Akhir" class="form-control form-control-sm" style="width:90px;">
-
-                    <button onclick="extractPages(${doc.id})" class="btn btn-primary btn-sm">Ekstrak</button>
-
-                    <button onclick="deleteDocument(${doc.id})" class="btn btn-outline-danger btn-sm ms-auto">Hapus</button>
-
-                </div>
-
-            `;
-
-        }
-
-        
+        const tableCount = (typeof doc.table_count === 'number') ? doc.table_count : null;
 
         listEl.innerHTML += `
-
             <div class="glass-panel p-3 mb-2">
-
                 <div class="d-flex justify-content-between gap-2 align-items-start flex-wrap">
-
-                    <div class="fw-semibold" style="word-break:break-all;">${doc.filename}</div>
-
+                    <div class="fw-semibold" style="word-break:break-all;">${escHtml(doc.filename || '-')}</div>
                     <div class="d-flex gap-1.5 align-items-center flex-wrap">
-
                         <span class="badge bg-primary-subtle text-primary border" style="font-size:0.75rem; font-weight:600;">Publikasi ${doc.year}</span>
-
-                        <span class="badge bg-light text-dark border" style="font-size:0.75rem; font-weight:600;">Data ${doc.year ? doc.year - 1 : '-'}</span>
-
-                        ${statusBadge}
-
+                        <span class="badge bg-light text-dark border" style="font-size:0.75rem; font-weight:600;">Data ${doc.data_year || (doc.year ? doc.year - 1 : '-')}</span>
+                        ${tableCount !== null ? `<span class="badge bg-secondary-subtle text-secondary border" style="font-size:0.75rem; font-weight:600;">${tableCount} Tabel</span>` : ''}
                     </div>
-
                 </div>
-
-                ${actionsHtml}
-
+                <div class="d-flex gap-2 mt-2 flex-wrap align-items-center">
+                    <button onclick="openTocEditor(${doc.id}, '${escHtml((doc.filename || '').replace(/'/g, "\\'"))}')" class="btn btn-outline-primary btn-sm"><i class="bi bi-list-nested"></i> Kelola Bab</button>
+                    <button onclick="openCreateTableModal(${doc.id})" class="btn btn-outline-success btn-sm"><i class="bi bi-plus-lg"></i> Tambah Tabel</button>
+                    <button onclick="navigate('tabel', document.getElementById('nav-tabel'))" class="btn btn-outline-secondary btn-sm"><i class="bi bi-table"></i> Lihat Tabel</button>
+                    <button onclick="deleteDocument(${doc.id})" class="btn btn-outline-danger btn-sm ms-auto"><i class="bi bi-trash"></i> Hapus</button>
+                </div>
             </div>
-
         `;
-
-    });
-
-    
-
-    // Kembalikan input user
-
-    for (const [id, val] of Object.entries(savedInputs)) {
-
-        const inp = document.getElementById(id);
-
-        if (inp) inp.value = val;
-
-    }
-
-
-
-    // Panggil fungsi pembuat dropdown bab dinamis
-
-    pdfDocs.forEach(doc => {
-
-        if (doc.status === "ready" || doc.status.startsWith("error") || doc.status === "pending") {
-
-            populateBabDropdown(doc.id);
-
-        }
 
     });
 
@@ -5043,155 +4840,13 @@ async function openTocEditor(docId, filename) {
 
 
 
-async function extractPages(docId) {
-
-    const startInput = document.getElementById(`start-${docId}`).value;
-
-    const endInput = document.getElementById(`end-${docId}`).value;
-
-    
-
-    if(!startInput || !endInput) {
-
-        showToast("warning", "Peringatan", "Masukkan halaman awal dan halaman akhir!");
-
-        return;
-
-    }
-
-    
-
-    Swal.fire({
-
-        title: 'Memulai Ekstraksi',
-
-        text: 'Menyiapkan proses di latar belakang...',
-
-        allowOutsideClick: false,
-
-        didOpen: () => {
-
-            Swal.showLoading();
-
-        }
-
-    });
-
-    try {
-
-        const res = await fetch(`${API_BASE}/documents/${docId}/extract`, {
-
-            method: "POST",
-
-            headers: { "Content-Type": "application/json" },
-
-            body: JSON.stringify({
-
-                start_page: parseInt(startInput),
-
-                end_page: parseInt(endInput)
-
-            })
-
-        });
-
-        
-
-        Swal.close();
-
-        if(res.ok) {
-
-            showToast("info", "Informasi", "Mengekstrak halaman di background...", 2000);
-
-            await loadDocuments();
-            notifyDataChange('document');
-
-        } else {
-
-            showToast("error", "Gagal", "Gagal memulai ekstraksi");
-
-        }
-
-    } catch(err) {
-
-        Swal.close();
-
-        showToast("error", "Error", err.message);
-
-    }
-
-}
-
-
-
-function deleteBab(docId, babNum, babName) {
-
-    Swal.fire({
-
-        title: 'Hapus Bab?',
-
-        text: `Anda yakin ingin menghapus semua tabel di ${babName} secara permanen?`,
-
-        icon: 'warning',
-
-        showCancelButton: true,
-
-        confirmButtonColor: cssVar('--danger') || cssVar('--danger') || '#ef4444',
-
-        cancelButtonColor: cssVar('--swal-cancel') || cssVar('--text-muted') || '#cbd5e1',
-
-        confirmButtonText: 'Ya, Hapus',
-
-        cancelButtonText: 'Batal',
-
-        showLoaderOnConfirm: true,
-
-        preConfirm: async () => {
-
-            try {
-
-                const res = await fetch(`${API_BASE}/documents/${docId}/bab/${babNum}`, { method: "DELETE" });
-
-                if (!res.ok) throw new Error("Gagal menghapus");
-
-                await loadDocuments();
-
-                await populateDocumentList();
-                notifyDataChange('document');
-
-                return await res.json();
-
-            } catch (error) {
-
-                Swal.showValidationMessage(`Request failed: ${error}`);
-
-            }
-
-        },
-
-        allowOutsideClick: () => !Swal.isLoading()
-
-    }).then((result) => {
-
-        if (result.isConfirmed) {
-
-            Swal.fire('Berhasil!', result.value.message || 'Bab berhasil dihapus.', 'success');
-
-        }
-
-    });
-
-}
-
-
-
 function deleteDocument(docId) {
 
     Swal.fire({
 
         title: 'Hapus Publikasi?',
 
-        text: "PERMANEN! Semua tabel + folder hasil ekstraksinya (CSV) akan ikut terhapus dan TIDAK BISA dikembalikan. Disarankan backup DB dulu.",
+        text: "PERMANEN! Semua tabel dan bab di dalam publikasi ini akan ikut terhapus dan TIDAK BISA dikembalikan. Disarankan backup DB dulu.",
 
         icon: 'warning',
 
@@ -14714,7 +14369,7 @@ async function adminLogin() {
 
                 <div style="font-size: 0.83rem; color: ${isDark ? cssVar('--text-muted') || '#cbd5e1' : cssVar('--text-tertiary') || '#475569'}; margin-bottom: 18px; line-height: 1.5; padding: 0 10px;">
 
-                    Masukkan kredensial administrator untuk mengakses modul ekstraksi PDF, editor data tabel, dan manajemen basis data.
+                    Masukkan kredensial administrator untuk mengakses modul publikasi, editor data tabel, dan manajemen basis data.
 
                 </div>
 
@@ -23286,7 +22941,7 @@ function openSettingsModal(tabName = 'shortcuts') {
 
         roleTitle.textContent = isAdmin ? 'Admin SIPEDAS' : 'Operator SIPEDAS';
 
-        roleDesc.textContent = isAdmin ? 'Akses Penuh Pengelolaan, Ekstraksi, & Database' : 'Mode Akses Standar Diseminasi & Analisis Data';
+        roleDesc.textContent = isAdmin ? 'Akses Penuh Pengelolaan & Database' : 'Mode Akses Standar Diseminasi & Analisis Data';
 
     }
 
@@ -23911,7 +23566,6 @@ function openCreateDocModal(fromCreateTable = false) {
     if (filenameInput) filenameInput.value = `Kabupaten Tasikmalaya Dalam Angka ${initialYr}`;
 
     onDocYearChange();
-    setDocCreationMode('empty');
 
     if (fromCreateTable) {
         const tableModalEl = document.getElementById('modal-create-table');
@@ -23952,53 +23606,14 @@ function quickSetDocTitle(prefix) {
     }
 }
 
-function setDocCreationMode(mode) {
-    const emptyBox = document.getElementById('doc-mode-box-empty');
-    const pdfBox = document.getElementById('doc-mode-box-pdf');
-    const pdfRadio = document.getElementById('doc-mode-pdf');
-    const emptyRadio = document.getElementById('doc-mode-empty');
-    const pdfContainer = document.getElementById('create-doc-pdf-container');
-
-    if (mode === 'pdf') {
-        if (pdfRadio) pdfRadio.checked = true;
-        if (pdfBox) {
-            pdfBox.classList.add('active');
-            pdfBox.classList.remove('border-primary');
-            pdfBox.style.backgroundColor = '';
-        }
-        if (emptyBox) {
-            emptyBox.classList.remove('active');
-            emptyBox.classList.remove('border-primary');
-            emptyBox.style.backgroundColor = '';
-        }
-        if (pdfContainer) pdfContainer.style.display = 'block';
-    } else {
-        if (emptyRadio) emptyRadio.checked = true;
-        if (emptyBox) {
-            emptyBox.classList.add('active');
-            emptyBox.classList.remove('border-primary');
-            emptyBox.style.backgroundColor = '';
-        }
-        if (pdfBox) {
-            pdfBox.classList.remove('active');
-            pdfBox.classList.remove('border-primary');
-            pdfBox.style.backgroundColor = '';
-        }
-        if (pdfContainer) pdfContainer.style.display = 'none';
-    }
-}
-
 async function submitCreateDoc() {
     const yearInput = document.getElementById('create-doc-year');
     const dataYearInput = document.getElementById('create-doc-data-year');
     const filenameInput = document.getElementById('create-doc-filename');
-    const pdfRadio = document.getElementById('doc-mode-pdf');
-    const fileInput = document.getElementById('create-doc-file');
 
     const year = yearInput ? parseInt(yearInput.value) : null;
     const dataYear = dataYearInput && dataYearInput.value ? parseInt(dataYearInput.value) : (year ? year - 1 : null);
     const filename = filenameInput ? filenameInput.value.trim() : '';
-    const isPdfMode = pdfRadio ? pdfRadio.checked : false;
 
     if (!year || isNaN(year)) {
         showToast('warning', 'Peringatan', 'Silakan masukkan tahun publikasi!');
@@ -24018,11 +23633,6 @@ async function submitCreateDoc() {
         return;
     }
 
-    if (isPdfMode && (!fileInput || !fileInput.files || fileInput.files.length === 0)) {
-        showToast('warning', 'Peringatan', 'Silakan pilih berkas PDF publikasi yang ingin diunggah!');
-        return;
-    }
-
     Swal.fire({
         title: 'Mendaftarkan Publikasi...',
         text: 'Membuat buku publikasi dan menyiapkan ruang basis data.',
@@ -24033,41 +23643,23 @@ async function submitCreateDoc() {
     try {
         let createdDoc = null;
 
-        if (isPdfMode) {
-            const formData = new FormData();
-            formData.append('year', year);
-            if (dataYear) formData.append('data_year', dataYear);
-            formData.append('file', fileInput.files[0]);
+        const payload = {
+            filename: filename,
+            year: year,
+            data_year: dataYear
+        };
 
-            const res = await fetch(`${API_BASE}/documents`, {
-                method: 'POST',
-                body: formData
-            });
+        const res = await fetch(`${API_BASE}/documents/create`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
 
-            if (!res.ok) {
-                const err = await res.json();
-                throw new Error(err.detail || 'Gagal mengunggah dan membuat publikasi.');
-            }
-            createdDoc = await res.json();
-        } else {
-            const payload = {
-                filename: filename,
-                year: year,
-                data_year: dataYear
-            };
-
-            const res = await fetch(`${API_BASE}/documents/create`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
-            });
-
-            if (!res.ok) {
-                const err = await res.json();
-                throw new Error(err.detail || 'Gagal membuat publikasi baru.');
-            }
-            createdDoc = await res.json();
+        if (!res.ok) {
+            const err = await res.json();
+            throw new Error(err.detail || 'Gagal membuat publikasi baru.');
         }
+        createdDoc = await res.json();
 
         // Tutup modal create doc
         const modalEl = document.getElementById('modal-create-doc');

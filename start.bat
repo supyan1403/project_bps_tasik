@@ -27,6 +27,7 @@ echo.
 echo Memulai server dalam mode normal...
 cd backend
 call venv\Scripts\activate
+set "DATABASE_URL=postgresql+psycopg2://postgres.uxtmjfbndtjgzshuffcq:bpskabtasik@aws-0-ap-southeast-1.pooler.supabase.com:6543/postgres"
 python run_server.py
 pause
 goto EXIT

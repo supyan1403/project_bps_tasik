@@ -18,17 +18,7 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/import", tags=["Excel Import"])
 
-_BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# Di Vercel filesystem read-only kecuali /tmp — pakai /tmp agar tidak OSError
-if os.environ.get("VERCEL"):
-    _BPS_DATA_ROOT = "/tmp/BPS_Data"
-else:
-    _BPS_DATA_ROOT = os.path.join(os.path.expanduser("~"), "BPS_Data")
-UPLOAD_DIR = os.path.join(_BPS_DATA_ROOT, "uploads")
-try:
-    os.makedirs(UPLOAD_DIR, exist_ok=True)
-except OSError as e:
-    logger.warning(f"Gagal membuat direktori upload: {e}")
+# Portal data: import Excel pure memory (openpyxl), tanpa folder upload disk.
 
 _HEADER_FILL = PatternFill(start_color="1E40AF", end_color="1E40AF", fill_type="solid")
 _HEADER_FONT = Font(name="Calibri", bold=True, color="FFFFFF", size=11)
@@ -148,7 +138,7 @@ def download_single_template(
     db: Session = Depends(get_db),
 ):
     """Mengunduh template Excel untuk satu tabel tertentu."""
-    table = db.query(models.ExtractedTable).filter(models.ExtractedTable.id == table_id).first()
+    table = db.query(models.DataTable).filter(models.DataTable.id == table_id).first()
     if not table:
         raise HTTPException(status_code=404, detail="Tabel tidak ditemukan.")
 
@@ -189,8 +179,8 @@ def download_bab_zip(
         raise HTTPException(status_code=404, detail="Publikasi tidak ditemukan.")
 
     tables = (
-        db.query(models.ExtractedTable)
-        .filter(models.ExtractedTable.document_id == doc_id)
+        db.query(models.DataTable)
+        .filter(models.DataTable.document_id == doc_id)
         .all()
     )
 
@@ -314,24 +304,27 @@ def import_excel_files(
                     years = years_raw + [""] * (len(headers) - len(years_raw))
 
             # --- Create Document ---
+            doc_year_final = doc_year
+            doc_data_year = doc_year_final - 1 if doc_year_final else None
             doc = models.Document(
                 filename=upload_file.filename or f"import_{table_name}.xlsx",
-                year=doc_year,
+                year=doc_year_final,
+                data_year=doc_data_year,
                 status="ready",
             )
             db.add(doc)
             db.flush()
 
-            # --- Create ExtractedTable ---
-            ext_table = models.ExtractedTable(
+            # --- Create DataTable ---
+            data_table = models.DataTable(
                 document_id=doc.id,
                 table_name=table_name,
                 headers=headers,
                 units=units,
                 years=years,
-                csv_path="",
+                source_path="",
             )
-            db.add(ext_table)
+            db.add(data_table)
             db.flush()
             total_tables += 1
 
@@ -355,7 +348,7 @@ def import_excel_files(
                         continue
 
                     tr = models.TableRow(
-                        table_id=ext_table.id,
+                        table_id=data_table.id,
                         data=row_dict,
                         sort_order=row_count,
                     )
@@ -363,7 +356,7 @@ def import_excel_files(
                     row_count += 1
                     total_rows += 1
 
-                ext_table.csv_path = f"imported/{doc.id}/{ext_table.id}.csv"
+                data_table.source_path = f"imported/{doc.id}/{data_table.id}.csv"
 
             imported_docs.append({
                 "doc_id": doc.id,

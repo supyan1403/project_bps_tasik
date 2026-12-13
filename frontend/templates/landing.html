@@ -384,7 +384,19 @@
             border-radius: 20px;
             padding: 18px 18px 14px;
             box-shadow: 0 10px 30px -18px rgba(15, 23, 42, 0.35);
+            /* Peta diperkecil agar hero tidak terlalu tinggi (SVG viewBox
+               320x300 hampir persegi, tinggi kartu mengikuti lebar). */
+            max-width: 420px;
+            margin-left: auto;
+            margin-right: auto;
         }
+
+        .hero-visual { min-width: 0; }
+
+        /* Section peta terpisah (mobile) — diisi oleh map_layout.js.
+           Desktop tidak memakainya; :empty mencegah ruang kosong. */
+        .map-section { display: none; }
+        .map-section:empty { display: none !important; }
 
         .map-head {
             display: flex;
@@ -462,14 +474,14 @@
 
         .map-svg path:hover { opacity: 1; }
 
-        /* --- Animasi sketch peta (digambar saat hero masuk viewport) --- */
+        /* --- Animasi sketch peta (digambar saat hero/peta masuk viewport). --- */
         .map-svg path {
             stroke-dasharray: 1;
             stroke-dashoffset: 1;
             fill-opacity: 0;
         }
 
-        .hero.in-view .map-svg path {
+        .map-card.in-view .map-svg path {
             animation: map-sketch var(--sketch-duration, 2.5s) cubic-bezier(0.65, 0, 0.35, 1) var(--sketch-delay, 0s) forwards;
         }
 
@@ -500,7 +512,7 @@
                 stroke-dashoffset: 0;
                 fill-opacity: 1;
             }
-            .hero.in-view .map-svg path { animation: none; }
+            .map-card.in-view .map-svg path { animation: none; }
         }
 
         .map-legend {
@@ -744,7 +756,8 @@
                 text-align: left;
             }
             .hero-copy { max-width: 640px; }
-            .hero-visual { max-width: 560px; width: 100%; }
+            /* .hero-visual (peta) dipindahkan ke #map-section di bawah hero
+               oleh map_layout.js (lihat blok responsive bawah). */
         }
 
         @media (max-width: 760px) {
@@ -891,13 +904,31 @@
         }
 
         @media (max-width: 980px) {
-            .hero {
-                grid-template-columns: 1fr;
-                gap: clamp(22px, 4vh, 34px);
-                text-align: left;
+            .hero { grid-template-columns: 1fr; }
+
+            /* Mobile: peta dipindahkan oleh map_layout.js ke section sendiri
+               di bawah hero. .hero-visual dikosongkan (kartu sudah dipindah);
+               display:none mencegah peta sempat muncul di hero sebelum JS jalan. */
+            .hero-visual { display: none; }
+
+            /* Pemisah hanya lewat jarak (padding) - TANPA latar/border
+               khusus, jadi section ini memakai latar global halaman yang
+               sama (body bermotif titik) dan tidak dibedakan. */
+            .map-section {
+                display: block;
+                position: relative;
+                z-index: 1;
+                width: 100%;
+                padding: clamp(32px, 6vh, 52px) clamp(20px, 5vw, 40px) clamp(28px, 4.5vh, 44px);
+                background: transparent;
+                border: none;
             }
-            .hero-copy { max-width: 640px; }
-            .hero-visual { max-width: 560px; width: 100%; }
+
+            .map-section .map-card {
+                max-width: 480px;
+                margin: 0 auto;
+                background: #fff;
+            }
         }
 
         @media (max-width: 760px) {
@@ -910,8 +941,9 @@
             .hero-badge { margin-bottom: 18px; }
             .hero-title { letter-spacing: -1px; }
             .hero-desc { margin-bottom: 22px; }
-            .hero-search { flex-wrap: wrap; }
-            .hero-search button { width: 100%; justify-content: center; }
+            /* .hero-search TIDAK lagi di-stack di 760px: input & tombol tetap
+               satu baris agar rapi di tablet/HP sedang (baru di-stack di
+               ≤480px, lihat blok terpisah). */
             .btn { width: 100%; min-width: 0; max-width: 340px; }
             .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
             .stat { padding: 20px 16px; }
@@ -944,8 +976,69 @@
             .instansi-2 { font-size: 9px; letter-spacing: 0.2px; }
         }
 
+        /* HP kecil (≤480px) saja: kotak pencarian di-stack (tombol penuh
+           di baris bawah). Tablet & HP sedang tetap satu baris yang rapi. */
+        @media (max-width: 480px) {
+            .hero-search { flex-wrap: wrap; }
+            .hero-search button { width: 100%; justify-content: center; }
+        }
+
         @media (min-width: 900px) {
             .hero-title { font-size: clamp(48px, 8vw, 80px); }
+        }
+
+        /* Laptop 13 inci & tablet besar (≤1199px): hero tidak terlalu tinggi,
+           ukuran font proporsional, peta diperkecil. */
+        @media (max-width: 1199.98px) {
+            .hero {
+                /* Mobile/tablet: hero wajib setinggi layar (100% viewport),
+                   berlaku untuk ukuran HP/tablet apa pun sampai 1199.98px.
+                   100svh dipakai agar tinggi stabil saat URL bar browser
+                   mobile muncul/menghilang; 100vh jadi fallback. */
+                min-height: 100vh !important;
+                min-height: 100svh !important;
+                padding: clamp(24px, 4vh, 56px) clamp(16px, 4vw, 32px) clamp(20px, 3vh, 32px) !important;
+                gap: clamp(20px, 3vw, 40px) !important;
+            }
+
+            .hero-title {
+                font-size: clamp(32px, 5.5vw, 46px) !important;
+                letter-spacing: -1px !important;
+                line-height: 1.1 !important;
+                margin-bottom: 12px !important;
+            }
+
+            .hero-sub {
+                font-size: clamp(15px, 2vw, 18px) !important;
+                line-height: 1.4 !important;
+                max-width: 100% !important;
+                margin-bottom: 12px !important;
+            }
+
+            .hero-desc {
+                font-size: clamp(13px, 1.5vw, 14.5px) !important;
+                line-height: 1.6 !important;
+                max-width: 100% !important;
+                margin-bottom: 20px !important;
+            }
+
+            .hero-search,
+            .hero-chips {
+                max-width: 100% !important;
+            }
+
+            .map-card { max-width: 380px; }
+        }
+
+        /* Tablet (761–1199px): jarak antar blok teks di dalam .hero-copy
+           dibuat lebih renggang - pada lebar tablet tampilan sebelumnya
+           terlalu rapat. Ditaruh SETELAH blok di atas dan memakai !important
+           supaya menimpa nilai rapat di sana. */
+        @media (min-width: 761px) and (max-width: 1199.98px) {
+            .hero-title { margin-bottom: 24px !important; }
+            .hero-sub { margin-bottom: 18px !important; }
+            .hero-desc { margin-bottom: 32px !important; }
+            .hero-search { margin-bottom: 0; }
         }
 
         @media (prefers-reduced-motion: reduce) {
@@ -1035,6 +1128,10 @@
             {% endif %}
         </div>
     </main>
+
+    <!-- Section peta terpisah (mobile): diisi oleh map_layout.js yang
+         memindahkan .map-card keluar dari hero saat layar ≤980px. -->
+    <div class="map-section" id="map-section" aria-label="Peta kepadatan penduduk per kecamatan"></div>
 
     {% if stats %}
     <!-- Ringkasan data (di-render dari database) -->
@@ -1303,6 +1400,7 @@
     </script>
 
     <script src="/static/hero_nodes.js"></script>
+    <script src="/static/map_layout.js"></script>
     <script src="/static/map_sketch.js"></script>
     <script src="/static/hero_parallax.js"></script>
     <script src="/static/scroll_reveal.js"></script>

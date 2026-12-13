@@ -1,17 +1,18 @@
 // Latar nodes animasi untuk hero SIPEDAS (Vanilla JS, tanpa loop di file lain).
-// Warna mengikuti sistem biru BPS: garis #2563eb, aksen #0ea5e9.
+// Versi ringan: jumlah node & jarak garis dikurangi agar latar tidak ramai.
+// Warna biru langit: garis rgb(2,132,199), aksen rgb(56,189,248).
 (() => {
   const canvas = document.getElementById('sipedas-nodes-bg');
   if (!canvas) return;
   const ctx = canvas.getContext('2d');
 
   const CONFIG = {
-    nodeCount: 62,
-    maxDistance: 220,
+    nodeCount: 36,
+    maxDistance: 145,
     mouseRadius: 190,
-    speed: 0.50,
-    lineColor: '37, 99, 235',   // #2563eb
-    accentColor: '14, 165, 233' // #0ea5e9
+    speed: 0.20,
+    lineColor: '2, 132, 199',
+    accentColor: '56, 189, 248'
   };
 
   const reduceMotion = window.matchMedia &&
@@ -52,10 +53,16 @@
   });
   window.addEventListener('mouseleave', () => { mouse.x = null; mouse.y = null; });
 
-  function draw() {
+  function animate() {
     ctx.clearRect(0, 0, width, height);
     for (let i = 0; i < nodes.length; i++) {
       const a = nodes[i];
+      const vel = a.baseSpeed * CONFIG.speed * 1.6;
+      a.x += a.dirX * vel;
+      a.y += a.dirY * vel;
+
+      if (a.x <= 0 || a.x >= width) a.dirX *= -1;
+      if (a.y <= 0 || a.y >= height) a.dirY *= -1;
 
       for (let j = i + 1; j < nodes.length; j++) {
         const b = nodes[j];
@@ -87,25 +94,8 @@
       ctx.fillStyle = a.isAccent ? `rgba(${CONFIG.accentColor}, 0.85)` : `rgba(${CONFIG.lineColor}, 0.48)`;
       ctx.fill();
     }
+    // Hormati preferensi gerak: satu frame statis, tanpa loop.
+    if (!reduceMotion) requestAnimationFrame(animate);
   }
-
-  function animate() {
-    for (const a of nodes) {
-      const vel = a.baseSpeed * CONFIG.speed * 1.6;
-      a.x += a.dirX * vel;
-      a.y += a.dirY * vel;
-
-      if (a.x <= 0 || a.x >= width) a.dirX *= -1;
-      if (a.y <= 0 || a.y >= height) a.dirY *= -1;
-    }
-    draw();
-    requestAnimationFrame(animate);
-  }
-
-  if (reduceMotion) {
-    // Hormati preferensi gerak: gambar satu frame statis, tanpa loop.
-    draw();
-  } else {
-    animate();
-  }
+  animate();
 })();

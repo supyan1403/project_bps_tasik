@@ -10,9 +10,11 @@
   if (reduceMotion) return;
 
   // Layer yang digeser + faktor kecepatannya (negatif = bergerak lambat/absolut).
+  // Catatan: .map-card tidak menjadi layer parallax karena pada layar
+  // ≤980px peta berada di luar hero (section terpisah, map_layout.js) —
+  // transform dari parallax bisa membuatnya "melayang" tidak pada tempatnya.
   const layers = [
     { el: hero.querySelector('.hero-nodes'), speed: 0.18 },
-    { el: hero.querySelector('.map-card'), speed: -0.06 },
   ].filter(l => l.el);
 
   if (!layers.length) return;

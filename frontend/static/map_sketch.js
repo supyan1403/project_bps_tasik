@@ -1,15 +1,18 @@
-// Animasi "sketch" peta hero: peta tergambar tiap kali hero masuk viewport.
-// Dipicu IntersectionObserver pada .hero; durasi animasi diatur di CSS (2.5s).
+// Animasi "sketch" peta hero: peta tergambar tiap kali peta masuk viewport.
+// Dipicu IntersectionObserver pada .map-card (bukan .hero) agar tetap berjalan
+// setelah peta dipindahkan ke section terpisah di mobile (map_layout.js).
+// Durasi animasi diatur di CSS (2.5s).
 (() => {
-  const hero = document.querySelector('.hero');
-  if (!hero) return;
-  const map = hero.querySelector('.map-svg');
+  const card = document.querySelector('.hero .map-card') ||
+               document.querySelector('#map-section .map-card');
+  if (!card) return;
+  const map = card.querySelector('.map-svg');
   if (!map) return;
 
   const reduceMotion = window.matchMedia &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (reduceMotion) {
-    hero.classList.add('in-view');
+    card.classList.add('in-view');
     return;
   }
 
@@ -27,26 +30,26 @@
     });
   };
 
-  // Setiap kali hero masuk viewport, mainkan ulang animasi.
+  // Setiap kali peta masuk viewport, mainkan ulang animasi.
   const io = new IntersectionObserver((entries) => {
     for (const entry of entries) {
       if (entry.isIntersecting) {
-        // Reset lalu picu agar animasi berjalan tiap kali masuk.
-        hero.classList.remove('in-view');
+        // Reset lalu picu agar pengulangan animasi terdeteksi.
+        card.classList.remove('in-view');
         // Paksa reflow supaya pengulangan animasi terdeteksi.
         void map.getBoundingClientRect();
         playSketch();
-        hero.classList.add('in-view');
+        card.classList.add('in-view');
       } else {
-        hero.classList.remove('in-view');
+        card.classList.remove('in-view');
       }
     }
   }, { threshold: 0.35 });
 
-  io.observe(hero);
+  io.observe(card);
 
   // --- Tooltip custom peta (menggantikan <title> bawaan) ---
-  const tip = hero.querySelector('.map-tip');
+  const tip = card.querySelector('.map-tip');
   if (tip) {
     const show = (path, x, y) => {
       const name = path.dataset.name || '';

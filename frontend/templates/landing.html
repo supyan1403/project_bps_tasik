@@ -980,6 +980,10 @@
            di baris bawah). Tablet & HP sedang tetap satu baris yang rapi. */
         @media (max-width: 480px) {
             .hero-search { flex-wrap: wrap; }
+            /* Saat wrap, align-items:stretch tidak lagi menarik input
+               setinggi tombol — beri tinggi eksplisit agar teks placeholder
+               tidak mepet dan sejajar dengan tombol. */
+            .hero-search input { height: 42px; padding: 0 14px; }
             .hero-search button { width: 100%; justify-content: center; }
         }
 

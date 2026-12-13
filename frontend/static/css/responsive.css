@@ -38,11 +38,15 @@ img, video, embed, object, iframe {
     border-collapse: collapse;
 }
 
-/* Form controls full width di mobile */
+/* Form controls full width di mobile.
+   Checkbox/radio DIKECUALIKAN: aturan `input` tanpa filter ikut menangkap
+   checkbox pill wizard deret waktu (width:100% + min-height:40px), sehingga
+   checkbox melar memakan satu baris dan teks label terdorong jadi kolom
+   sempit vertikal di HP. */
 @media (max-width: 767.98px) {
     .form-control,
     .form-select,
-    input,
+    input:not([type="checkbox"]):not([type="radio"]),
     select,
     textarea {
         width: 100% !important;

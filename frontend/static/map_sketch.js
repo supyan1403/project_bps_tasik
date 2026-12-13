@@ -51,6 +51,12 @@
   // --- Tooltip custom peta (menggantikan <title> bawaan) ---
   const tip = card.querySelector('.map-tip');
   if (tip) {
+    // Saat tap di layar sentuh, tooltip harus MENETAP (ter-pin) sampai
+    // pengguna tap wilayah lain / tap lagi — pointerenter/leave saja tidak
+    // andal di HP karena langsung hilang saat jari diangkat.
+    let pinned = false;
+    let activePath = null;
+
     const show = (path, x, y) => {
       const name = path.dataset.name || '';
       const raw = path.dataset.value;
@@ -72,10 +78,45 @@
       tip.classList.remove('show');
       tip.setAttribute('aria-hidden', 'true');
     };
+    const pin = (path, x, y) => {
+      // Tap kedua di wilayah yang sama = tutup tooltip.
+      if (pinned && activePath === path) {
+        pinned = false;
+        activePath = null;
+        hide();
+        return;
+      }
+      pinned = true;
+      activePath = path;
+      show(path, x, y);
+    };
+    const unpin = () => {
+      if (!pinned) return;
+      pinned = false;
+      activePath = null;
+      hide();
+    };
+
     paths.forEach((path) => {
-      path.addEventListener('pointerenter', (e) => show(path, e.clientX, e.clientY));
-      path.addEventListener('pointermove', (e) => show(path, e.clientX, e.clientY));
-      path.addEventListener('pointerleave', hide);
+      // Hover: khusus mouse (desktop). Layar sentuh memakai tap di bawah.
+      path.addEventListener('pointerenter', (e) => {
+        if (e.pointerType === 'mouse') show(path, e.clientX, e.clientY);
+      });
+      path.addEventListener('pointermove', (e) => {
+        if (e.pointerType === 'mouse' && !pinned) show(path, e.clientX, e.clientY);
+      });
+      // Tooltip yang ter-pin tidak boleh hilang saat sentuhan dilepas.
+      path.addEventListener('pointerleave', () => {
+        if (!pinned) hide();
+      });
+      // Tap / klik wilayah = tampilkan dan tahan tooltip.
+      path.addEventListener('click', (e) => {
+        pin(path, e.clientX, e.clientY);
+        e.stopPropagation(); // cegah document-click langsung menutupnya
+      });
     });
+
+    // Tap/klik di luar wilayah peta → tutup tooltip yang ter-pin.
+    document.addEventListener('click', unpin);
   }
 })();

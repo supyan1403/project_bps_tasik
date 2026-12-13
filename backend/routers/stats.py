@@ -447,12 +447,18 @@ def landing_overview(db: Session) -> dict | None:
             docs = payload.get("total_docs")
             tables = payload.get("total_tables")
             rows = payload.get("total_rows")
-            year_range = payload.get("data_year_range")
         else:
             docs = db.query(models.Document).count()
             tables = db.query(models.DataTable).count()
             rows = db.query(models.TableRow).count()
-            year_range = _data_year_range_label(db)
+
+        # Rentang Tahun DATA dihitung langsung dari data, bukan dari payload
+        # dashboard_cache: payload itu berisi tahun PUBLIKASI dokumen
+        # (Document.year = 2022-2026), sedangkan tahun data yang benar
+        # berasal dari header kolom tabel + Document.data_year (2015-2025).
+        year_range = _data_year_range_label(db)
+        if year_range and "-" in year_range and " - " not in year_range:
+            year_range = year_range.replace("-", " - ", 1)
 
         if docs is None or tables is None or rows is None:
             return None

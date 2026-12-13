@@ -84,11 +84,15 @@
 /* Insight cards hover */
 .ts-insight-card {
     transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    box-shadow: none;
 }
 .ts-insight-card:hover {
-    transform: translateY(-2px);
-    box-shadow: var(--shadow-md);
-    border-color: var(--primary-pale);
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-sm);
+    border-color: var(--border);
 }
 
 /* Chart panel */
@@ -215,6 +219,12 @@
 @media (min-width: 768px) {
     .ts-wizard-col--indicator { flex: 0 0 70% !important; max-width: 70% !important; }
     .ts-wizard-col--year { flex: 0 0 30% !important; max-width: 30% !important; }
+    /* Sejajarkan kotak "Pilih Tahun Data" dengan kotak "Pilih Indikator Master":
+       kolom tahun tidak punya baris chip kategori, jadi kotaknya lebih tinggi
+       posisinya. margin-top:auto mendorong kotak ke dasar kolom; karena kedua
+       kolom sama tinggi (flex row stretch) dan kedua kotak sama tinggi,
+       tepi atas kotak pun menjadi sejajar. */
+    .ts-wizard-col--year .ts-wizard-box { margin-top: auto; }
 }
 
 /* Wizard indicator grouping */
@@ -332,8 +342,9 @@
     height: 100%;
 }
 .ts-insight-card:hover {
-    transform: translateY(-2px);
-    box-shadow: var(--shadow-md);
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-sm);
+    border-color: var(--border);
 }
 
 /* ===================== TIME SERIES EXPANDABLE INSIGHTS DRAWER ===================== */
@@ -364,14 +375,10 @@
     transform: translateY(-2px);
     box-shadow: var(--shadow-md);
 }
-.ts-highlight-stat-card.ts-stat-gainer {
-    border-left: 4px solid var(--success) !important;
-}
-.ts-highlight-stat-card.ts-stat-decliner {
-    border-left: 4px solid var(--danger) !important;
-}
+.ts-highlight-stat-card.ts-stat-gainer,
+.ts-highlight-stat-card.ts-stat-decliner,
 .ts-highlight-stat-card.ts-stat-avg {
-    border-left: 4px solid var(--primary-light) !important;
+    border-left: 1px solid var(--border) !important;
 }
 
 /* Standalone Insight Filter Bar */
@@ -492,7 +499,9 @@ button.ts-insight-select.dropdown-toggle::after {
 
 /* Main Results Container */
 #ts-results-container {
-    background-color: var(--bg-card);
+    background-color: transparent;
+    border: none;
+    box-shadow: none;
 }
 
 .ts-header-divider {

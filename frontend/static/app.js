@@ -2499,13 +2499,7 @@ async function loadDashboardStats(isManual = false) {
         recentListEl.innerHTML = sortedDocs.map(d => {
             const isExcel = (d.filename || '').toLowerCase().endsWith('.xlsx') || d.status === 'ready_excel';
             const pubTitle = d.year ? `Publikasi ${d.year}` : (d.filename || '').replace(/\.(pdf|xlsx)$/i, '');
-            const iconHtml = isExcel 
-                ? `<div class="rounded-3 bg-success bg-opacity-10 text-success flex-shrink-0 d-flex align-items-center justify-content-center" style="width: 42px; height: 42px; font-size: 1.2rem;">
-                       <i class="bi bi-file-earmark-spreadsheet-fill"></i>
-                   </div>`
-                : `<div class="rounded-3 bg-danger bg-opacity-10 text-danger flex-shrink-0 d-flex align-items-center justify-content-center" style="width: 42px; height: 42px; font-size: 1.2rem;">
-                       <i class="bi bi-file-earmark-pdf"></i>
-                   </div>`;
+            const iconHtml = '';
             return `
                 <div class="recent-doc-item d-flex align-items-center justify-content-between rounded-3 border shadow-2xs" style="padding: 0.95rem 1.25rem;">
                     <div class="d-flex align-items-center min-w-0" style="gap: 16px;">
@@ -9181,6 +9175,7 @@ function escHtml(s) { return String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot
 
 
 let tsIndicatorsList = [];
+let tsSelectedCategory = null; // Filter kategori aktif (chip)
 
 let tsCheckedIndicators = new Set(); // Simpan indikator yang sudah dicentang
 
@@ -9205,6 +9200,7 @@ async function initTimeSeriesWizard() {
             if (Array.isArray(parsed) && parsed.length > 0) {
                 tsIndicatorsList = parsed;
                 renderTSIndicatorsCheckboxes(tsIndicatorsList);
+                renderCategoryChips(tsIndicatorsList);
                 hasRenderedFromCache = true;
             }
         } catch (e) {
@@ -9235,6 +9231,7 @@ async function initTimeSeriesWizard() {
         if (!hasRenderedFromCache || JSON.stringify(freshList) !== cachedIndicators) {
             tsIndicatorsList = freshList;
             renderTSIndicatorsCheckboxes(tsIndicatorsList);
+            renderCategoryChips(tsIndicatorsList);
         }
     } catch (err) {
         console.error("Gagal inisialisasi wizard:", err);
@@ -9491,18 +9488,64 @@ function filterTSIndicators(query) {
 
     const q = (query || '').toLowerCase().trim();
 
-    if (!q) {
+    let filtered = tsIndicatorsList;
 
-        renderTSIndicatorsCheckboxes(tsIndicatorsList);
-
-        return;
-
+    if (tsSelectedCategory) {
+        filtered = filtered.filter(ind => ind.category_slug === tsSelectedCategory || ind.bab_name === tsSelectedCategory || (ind.bab_num != null && ('Bab ' + ind.bab_num) === tsSelectedCategory));
     }
 
-    const filtered = tsIndicatorsList.filter(ind => ind.name.toLowerCase().includes(q));
+    if (q) {
+        filtered = filtered.filter(ind => ind.name.toLowerCase().includes(q));
+    }
 
     renderTSIndicatorsCheckboxes(filtered);
 
+}
+
+function renderCategoryChips(indicators) {
+    const chipsContainer = document.getElementById('ts-category-chips');
+    if (!chipsContainer) return;
+
+    const catLabels = {
+    'sosial-kesejahteraan': 'Sosial & Kesejahteraan',
+    'pertanian-lingkungan': 'Pertanian & Lingkungan',
+    'ekonomi-pdrb': 'Ekonomi & PDRB',
+    'pemerintahan-wilayah': 'Pemerintahan & Wilayah'
+};
+const cats = new Set();
+indicators.forEach(ind => {
+    const slug = ind.category_slug || 'pemerintahan-wilayah';
+    cats.add(slug);
+});
+
+    chipsContainer.innerHTML = '';
+
+    const allChip = document.createElement('span');
+    allChip.className = 'badge px-2.5 py-1 rounded-pill';
+    allChip.style.cssText = 'cursor:pointer;font-size:0.75rem;border-radius:20px;box-shadow:0 1px 3px rgba(0,0,0,0.12);' + (tsSelectedCategory === null ? 'background:#1e40af;color:#fff;' : 'background:#f8f9fa;color:#212529;border:1px solid #dee2e6;');
+    allChip.textContent = 'Semua';
+    allChip.addEventListener('click', () => {
+        tsSelectedCategory = null;
+        renderCategoryChips(indicators);
+        filterTSIndicators(document.getElementById('ts-wizard-search')?.value || '');
+    });
+    chipsContainer.appendChild(allChip);
+
+    Array.from(cats).sort().forEach(slug => {
+        const label = catLabels[slug] || slug;
+        const isActive = tsSelectedCategory === slug;
+        const chip = document.createElement('span');
+        chip.className = 'badge px-2.5 py-1 rounded-pill';
+        chip.style.cssText = 'cursor:pointer;font-size:0.75rem;border-radius:20px;box-shadow:0 1px 3px rgba(0,0,0,0.12);' + (isActive ? 'background:#1e40af;color:#fff;' : 'background:#f8f9fa;color:#212529;border:1px solid #dee2e6;');
+        chip.textContent = label;
+        chip.dataset.slug = slug;
+        chip.addEventListener('click', () => {
+            tsSelectedCategory = slug;
+            renderCategoryChips(indicators);
+            filterTSIndicators(document.getElementById('ts-wizard-search')?.value || '');
+        });
+        chipsContainer.appendChild(chip);
+    });
 }
 
 
@@ -11849,16 +11892,10 @@ function toggleTimeSeriesInsights(forceState) {
     }
 }
 
-document.addEventListener('DOMContentLoaded', function() {
-    var trendDetails = document.querySelector('details.ts-trend-collapsible');
-    if (trendDetails) {
-        trendDetails.addEventListener('toggle', function() {
-            if (trendDetails.open) {
-                tsInsightsExpanded = true;
-                initInsightFilterOptions();
-                computeAndRenderTimeSeriesInsights();
-            }
-        });
+// Cegah browser back-button mengembalikan halaman admin setelah logout (bfcache)
+window.addEventListener('pageshow', function (event) {
+    if (event.persisted) {
+        window.location.reload();
     }
 });
 
@@ -14611,7 +14648,9 @@ function adminLogout() {
             // Cross-tab sync: notify other tabs about logout
             try { localStorage.setItem('sipedas_auth_event', JSON.stringify({ type: 'logout', ts: Date.now() })); } catch(e) {}
 
-            window.location.href = '/app?_public=1&_t=' + Date.now();
+            try { localStorage.removeItem('sipedas_user_role'); } catch(e) {}
+
+window.location.replace('/app?_public=1&_t=' + Date.now());
         }
 
     });
@@ -21468,16 +21507,10 @@ function setTimeSeriesViewMode(mode) {
     if (btnTable) btnTable.classList.toggle('active', mode === 'table');
     if (btnBoth) btnBoth.classList.toggle('active', mode === 'both');
 
-    if (mode === 'chart') {
-        if (secChart) secChart.style.display = 'block';
-        if (secTable) secTable.style.display = 'none';
-    } else if (mode === 'table') {
-        if (secChart) secChart.style.display = 'none';
-        if (secTable) secTable.style.display = 'block';
-    } else { // 'both'
-        if (secChart) secChart.style.display = 'block';
-        if (secTable) secTable.style.display = 'block';
-    }
+    if (secChart) secChart.style.display = 'block';
+    if (secTable) secTable.style.display = 'block';
+    mode = 'both';
+    tsCurrentViewMode = 'both';
 
     if (mode === 'chart' || mode === 'both') {
         // Enforce wrapper & canvas height immediately

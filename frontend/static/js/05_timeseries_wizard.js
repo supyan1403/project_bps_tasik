@@ -1,348 +1,3 @@
-// ==========================================
-
-// TIME SERIES LOGIC
-
-// ==========================================
-
-
-
-let currentTimeSeriesData = null;
-
-let tsTooltipEnabled = true;
-
-let tsGrowthBadgeEnabled = true;
-
-window.tsGrowthBadgeEnabled = true;
-
-let tsShowSources = false;
-
-let lastTimeSeriesSearchParams = null;
-
-let currentMatchedTables = []; // Simpan daftar tabel yang cocok untuk dipilih user
-
-let currentSelectedTableIdx = 0;
-
-
-
-// Helper parsing angka Indonesia ke float
-
-function parseIndoNumberToFloat(valStr) {
-
-    if (!valStr) return null;
-
-    let s = String(valStr).trim().replace(/\s/g, '');
-
-    if (!s || s === '-' || s === '...') return null;
-
-    s = s.replace(/[^\d,\.-]/g, '');
-
-    if (!s) return null;
-
-    
-
-    if (s.includes('.') && s.includes(',')) {
-
-        if (s.indexOf('.') < s.indexOf(',')) {
-
-            s = s.replace(/\./g, '').replace(',', '.');
-
-        } else {
-
-            s = s.replace(/,/g, '').replace('.', '.');
-
-        }
-
-    } else if (s.includes(',')) {
-
-        s = s.replace(',', '.');
-
-    } else if (s.includes('.')) {
-
-        if (s.split('.').length - 1 > 1) {
-
-            const parts = s.split('.');
-
-            if (parts[parts.length - 1].length <= 2 && parts.slice(0, -1).every(p => p.length <= 3)) {
-
-                s = parts.slice(0, -1).join('') + '.' + parts[parts.length - 1];
-
-            } else {
-
-                s = s.replace(/\./g, '');
-
-            }
-
-        } else {
-
-            const parts = s.split('.');
-
-            if (parts.length === 2 && parts[1].length === 3 && parts[0] !== '0') {
-
-                s = s.replace(/\./g, '');
-
-            }
-
-        }
-
-    }
-
-    const f = parseFloat(s);
-
-    return isNaN(f) ? null : f;
-
-}
-
-
-
-let tsActiveUnitVKMap = {};
-
-function getActiveUnitForVK(vk) {
-    return tsActiveUnitVKMap[vk] || null;
-}
-
-function getUnitConfigForVK(vk) {
-    if (!currentTimeSeriesData || !vk) return null;
-    const vkUnit = (currentTimeSeriesData.vkUnits && currentTimeSeriesData.vkUnits[vk]) || '';
-    const fk = detectUnitFamily(vkUnit, vk, '');
-    const family = fk ? UNIVERSAL_UNIT_FAMILIES[fk] : null;
-    if (!family) return null;
-    const activeKey = getActiveUnitForVK(vk);
-    return (activeKey && family.units[activeKey]) ? family.units[activeKey] : null;
-}
-
-
-
-// ==========================================
-
-// UNIVERSAL UNIT CONVERTER ENGINE (SIPEDAS)
-
-// ==========================================
-
-
-
-const UNIVERSAL_UNIT_FAMILIES = {
-
-    // 1. Berat & Hasil Produksi (Base: ton)
-
-    weight: {
-
-        baseUnit: 'ton',
-
-        displayName: 'Berat / Massa',
-
-        units: {
-
-            'ton': { label: 'Ton', btnLabel: 'Ton', factor: 1, isInteger: false, maxDecimals: 2 },
-
-            'kuintal': { label: 'Kuintal', btnLabel: 'Kuintal (kw)', factor: 10, isInteger: false, maxDecimals: 2 },
-
-            'kg': { label: 'Kg', btnLabel: 'Kilogram (kg)', factor: 1000, isInteger: true, maxDecimals: 0 },
-
-            'gram': { label: 'Gram', btnLabel: 'Gram (g)', factor: 1000000, isInteger: true, maxDecimals: 0 }
-
-        },
-
-        triggers: ['ton', 'kg', 'kilogram', 'kuintal', 'kw', 'gram', 'daging', 'ternak', 'produksi', 'padi', 'palawija', 'ikan', 'sampah', 'kedelai', 'jagung', 'sayuran', 'buah', 'hasil perkebunan']
-
-    },
-
-    // 2. Kependudukan & Sosial (Base: jiwa / orang)
-
-    population: {
-
-        baseUnit: 'jiwa',
-
-        displayName: 'Populasi / Jiwa',
-
-        units: {
-
-            'jiwa': { label: 'Jiwa', btnLabel: 'Jiwa / Orang', factor: 1, isInteger: true, maxDecimals: 0 },
-
-            'juta_jiwa': { label: 'Juta Jiwa', btnLabel: 'Juta Jiwa', factor: 0.000001, isInteger: false, maxDecimals: 3 }
-
-        },
-
-        triggers: ['jiwa', 'orang', 'penduduk', 'miskin', 'murid', 'siswa', 'guru', 'dokter', 'pasien', 'pekerja', 'angkatan kerja', 'pengangguran', 'peserta', 'santri', 'balita', 'lansia']
-
-    },
-
-    // 3. Keuangan & Ekonomi (Base: rupiah)
-
-    currency: {
-
-        baseUnit: 'rupiah',
-
-        displayName: 'Nilai Keuangan (Rupiah)',
-
-        units: {
-
-            'rupiah': { label: 'Rp', btnLabel: 'Rupiah (Rp)', factor: 1, isInteger: true, maxDecimals: 0 },
-
-            'juta_rp': { label: 'Juta Rp', btnLabel: 'Juta Rupiah', factor: 0.000001, isInteger: false, maxDecimals: 2 },
-
-            'miliar_rp': { label: 'Miliar Rp', btnLabel: 'Miliar Rupiah', factor: 0.000000001, isInteger: false, maxDecimals: 2 },
-
-            'triliun_rp': { label: 'Triliun Rp', btnLabel: 'Triliun Rupiah', factor: 0.000000000001, isInteger: false, maxDecimals: 2 }
-
-        },
-
-        triggers: ['rupiah', 'rp', 'pendapatan', 'belanja', 'pdrb', 'anggaran', 'nilai produksi', 'upah', 'gaji', 'modal', 'omset', 'investasi', 'penerimaan']
-
-    },
-
-    // 4. Luas Wilayah & Lahan (Base: ha)
-
-    area: {
-
-        baseUnit: 'ha',
-
-        displayName: 'Luas Lahan / Wilayah',
-
-        units: {
-
-            'ha': { label: 'Ha', btnLabel: 'Hektar (ha)', factor: 1, isInteger: false, maxDecimals: 2 },
-
-            'km2': { label: 'km²', btnLabel: 'km²', factor: 0.01, isInteger: false, maxDecimals: 3 },
-
-            'm2': { label: 'm²', btnLabel: 'm²', factor: 10000, isInteger: true, maxDecimals: 0 }
-
-        },
-
-        triggers: ['ha', 'hektar', 'm2', 'm²', 'km2', 'km²', 'luas', 'wilayah', 'lahan', 'panen', 'tanah', 'sawah', 'hutan']
-
-    },
-
-    // 5. Volume & Cairan (Base: liter)
-
-    volume: {
-
-        baseUnit: 'liter',
-
-        displayName: 'Volume / Debit',
-
-        units: {
-
-            'liter': { label: 'Liter', btnLabel: 'Liter (l)', factor: 1, isInteger: true, maxDecimals: 0 },
-
-            'm3': { label: 'm³', btnLabel: 'Meter Kubik (m³)', factor: 0.001, isInteger: false, maxDecimals: 2 },
-
-            'juta_liter': { label: 'Juta Liter', btnLabel: 'Juta Liter', factor: 0.000001, isInteger: false, maxDecimals: 3 }
-
-        },
-
-        triggers: ['liter', 'm3', 'm³', 'debit', 'air bersih', 'air minum', 'bbm', 'solar', 'bensin', 'limbah cair', 'minyak']
-
-    },
-
-    // 6. Jarak & Panjang (Base: km)
-
-    distance: {
-
-        baseUnit: 'km',
-
-        displayName: 'Panjang / Jarak',
-
-        units: {
-
-            'km': { label: 'Km', btnLabel: 'Kilometer (km)', factor: 1, isInteger: false, maxDecimals: 2 },
-
-            'meter': { label: 'Meter', btnLabel: 'Meter (m)', factor: 1000, isInteger: true, maxDecimals: 0 }
-
-        },
-
-        triggers: ['km', 'meter', 'm', 'panjang jalan', 'jarak']
-
-    },
-
-    // 7. Cacah Unit / Ekor / Pohon (Base: unit)
-    count: {
-        baseUnit: 'unit',
-        displayName: 'Jumlah Kuantitas / Unit',
-        units: {
-            'unit': { label: 'Unit', btnLabel: 'Unit', factor: 1, isInteger: true, maxDecimals: 0 },
-            'ribu_unit': { label: 'Ribu Unit', btnLabel: 'Ribu Unit', factor: 0.001, isInteger: false, maxDecimals: 2 },
-            'juta_unit': { label: 'Juta Unit', btnLabel: 'Juta Unit', factor: 0.000001, isInteger: false, maxDecimals: 3 }
-        },
-        triggers: ['ekor', 'pohon', 'unit', 'buah', 'batang', 'kendaraan', 'populasi ternak']
-    }
-
-};
-
-
-
-function detectUnitFamily(unitStr, indicatorName, tableName) {
-
-    const combined = `${unitStr || ''} ${indicatorName || ''}`.toLowerCase();
-
-    
-
-    // Satuan tetap (non-konversi)
-
-    if (combined.includes('%') || combined.includes('persen') || combined.includes('ipm') || combined.includes('indeks') || combined.includes('rasio') || combined.includes('/km')) {
-
-        return null;
-
-    }
-
-    
-
-    for (const [familyKey, family] of Object.entries(UNIVERSAL_UNIT_FAMILIES)) {
-
-        for (const trigger of family.triggers) {
-
-            const regex = new RegExp(`\\b${trigger}\\b`, 'i');
-
-            if (regex.test(combined)) {
-
-                return familyKey;
-
-            }
-
-        }
-
-    }
-
-    return null;
-
-}
-
-
-
-function formatWithUnitScale(numVal, unitConfig) {
-
-    if (numVal === null || numVal === undefined || isNaN(numVal)) return '-';
-
-    if (!unitConfig) return numVal.toLocaleString('id-ID');
-
-    
-
-    const scaled = numVal * (unitConfig.factor != null ? unitConfig.factor : 1);
-
-    if (unitConfig.isInteger && scaled === Math.round(scaled)) {
-
-        return Math.round(scaled).toLocaleString('id-ID');
-
-    }
-
-    const dec = unitConfig.maxDecimals != null ? unitConfig.maxDecimals : 2;
-
-    return scaled.toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: dec });
-
-}
-
-
-
-function renderUnitConverterBar(checkedVKs) {
-    const container = document.getElementById('ts-unit-converter-container');
-    const btnGroup = document.getElementById('ts-unit-btn-group');
-    if (!container || !btnGroup) return;
-
-    const chartUnitWrapper = document.getElementById('ts-chart-unit-wrapper');
-    const chartBtnGroup = document.getElementById('ts-chart-unit-btn-group');
-    const noConversionInfo = document.getElementById('ts-chart-unit-no-conversion');
-
-    if (!currentTimeSeriesData || !checkedVKs || checkedVKs.length === 0) {
-        container.style.setProperty('display', 'none', 'important');
         if (chartUnitWrapper) chartUnitWrapper.style.setProperty('display', 'none', 'important');
         if (noConversionInfo) noConversionInfo.style.setProperty('display', 'none', 'important');
         return;
@@ -830,6 +485,7 @@ function escHtml(s) { return String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot
 
 
 let tsIndicatorsList = [];
+let tsSelectedCategory = null; // Filter kategori aktif (chip)
 
 let tsCheckedIndicators = new Set(); // Simpan indikator yang sudah dicentang
 
@@ -854,6 +510,7 @@ async function initTimeSeriesWizard() {
             if (Array.isArray(parsed) && parsed.length > 0) {
                 tsIndicatorsList = parsed;
                 renderTSIndicatorsCheckboxes(tsIndicatorsList);
+                renderCategoryChips(tsIndicatorsList);
                 hasRenderedFromCache = true;
             }
         } catch (e) {
@@ -884,6 +541,7 @@ async function initTimeSeriesWizard() {
         if (!hasRenderedFromCache || JSON.stringify(freshList) !== cachedIndicators) {
             tsIndicatorsList = freshList;
             renderTSIndicatorsCheckboxes(tsIndicatorsList);
+            renderCategoryChips(tsIndicatorsList);
         }
     } catch (err) {
         console.error("Gagal inisialisasi wizard:", err);
@@ -1140,18 +798,64 @@ function filterTSIndicators(query) {
 
     const q = (query || '').toLowerCase().trim();
 
-    if (!q) {
+    let filtered = tsIndicatorsList;
 
-        renderTSIndicatorsCheckboxes(tsIndicatorsList);
-
-        return;
-
+    if (tsSelectedCategory) {
+        filtered = filtered.filter(ind => ind.category_slug === tsSelectedCategory || ind.bab_name === tsSelectedCategory || (ind.bab_num != null && ('Bab ' + ind.bab_num) === tsSelectedCategory));
     }
 
-    const filtered = tsIndicatorsList.filter(ind => ind.name.toLowerCase().includes(q));
+    if (q) {
+        filtered = filtered.filter(ind => ind.name.toLowerCase().includes(q));
+    }
 
     renderTSIndicatorsCheckboxes(filtered);
 
+}
+
+function renderCategoryChips(indicators) {
+    const chipsContainer = document.getElementById('ts-category-chips');
+    if (!chipsContainer) return;
+
+    const catLabels = {
+    'sosial-kesejahteraan': 'Sosial & Kesejahteraan',
+    'pertanian-lingkungan': 'Pertanian & Lingkungan',
+    'ekonomi-pdrb': 'Ekonomi & PDRB',
+    'pemerintahan-wilayah': 'Pemerintahan & Wilayah'
+};
+const cats = new Set();
+indicators.forEach(ind => {
+    const slug = ind.category_slug || 'pemerintahan-wilayah';
+    cats.add(slug);
+});
+
+    chipsContainer.innerHTML = '';
+
+    const allChip = document.createElement('span');
+    allChip.className = 'badge px-2.5 py-1 rounded-pill';
+    allChip.style.cssText = 'cursor:pointer;font-size:0.75rem;border-radius:20px;box-shadow:0 1px 3px rgba(0,0,0,0.12);' + (tsSelectedCategory === null ? 'background:#1e40af;color:#fff;' : 'background:#f8f9fa;color:#212529;border:1px solid #dee2e6;');
+    allChip.textContent = 'Semua';
+    allChip.addEventListener('click', () => {
+        tsSelectedCategory = null;
+        renderCategoryChips(indicators);
+        filterTSIndicators(document.getElementById('ts-wizard-search')?.value || '');
+    });
+    chipsContainer.appendChild(allChip);
+
+    Array.from(cats).sort().forEach(slug => {
+        const label = catLabels[slug] || slug;
+        const isActive = tsSelectedCategory === slug;
+        const chip = document.createElement('span');
+        chip.className = 'badge px-2.5 py-1 rounded-pill';
+        chip.style.cssText = 'cursor:pointer;font-size:0.75rem;border-radius:20px;box-shadow:0 1px 3px rgba(0,0,0,0.12);' + (isActive ? 'background:#1e40af;color:#fff;' : 'background:#f8f9fa;color:#212529;border:1px solid #dee2e6;');
+        chip.textContent = label;
+        chip.dataset.slug = slug;
+        chip.addEventListener('click', () => {
+            tsSelectedCategory = slug;
+            renderCategoryChips(indicators);
+            filterTSIndicators(document.getElementById('ts-wizard-search')?.value || '');
+        });
+        chipsContainer.appendChild(chip);
+    });
 }
 
 
@@ -3460,3 +3164,348 @@ function toggleTimeSeriesSources() {
 
 
 
+// ===================== TIME SERIES INSIGHTS & GROWTH CALCULATIONS =====================
+
+let tsInsightsExpanded = false;
+
+let tsInsightYearStart = null;
+
+let tsInsightYearEnd = null;
+
+let tsInsightActiveVk = null;
+
+const tsHiddenEntities = new Set();
+let tsInsightSelectedEntities = new Set();
+let tsInsightSelectedTrends = new Set(['up', 'down', 'stagnant', 'empty']);
+let tsInsightSearchKeyword = '';
+
+
+
+function toggleTimeSeriesInsights(forceState) {
+
+    const drawer = document.getElementById('ts-insights-drawer');
+    if (!drawer) return;
+    const detailsEl = drawer.closest('details.ts-trend-collapsible');
+    if (!detailsEl) return;
+
+    if (typeof forceState === 'boolean') {
+        detailsEl.open = forceState;
+        tsInsightsExpanded = forceState;
+    } else {
+        detailsEl.open = !detailsEl.open;
+        tsInsightsExpanded = detailsEl.open;
+    }
+
+    if (tsInsightsExpanded) {
+        initInsightFilterOptions();
+        computeAndRenderTimeSeriesInsights();
+    }
+}
+
+// Cegah browser back-button mengembalikan halaman admin setelah logout (bfcache)
+window.addEventListener('pageshow', function (event) {
+    if (event.persisted) {
+        window.location.reload();
+    }
+});
+
+function quickJumpToInsights() {
+    if (!tsInsightsExpanded) {
+        toggleTimeSeriesInsights(true);
+    }
+    setTimeout(() => {
+        const target = document.getElementById('ts-insights-drawer') || document.querySelector('.ts-trend-banner');
+        if (target) {
+            target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+    }, 150);
+}
+
+
+
+function initInsightFilterOptions() {
+
+    if (!currentTimeSeriesData || !currentTimeSeriesData.years) return;
+
+
+
+    const years = currentTimeSeriesData.years || [];
+
+    const checked = (typeof getCheckedVKs === 'function' ? getCheckedVKs() : currentTimeSeriesData.valueKeys) || currentTimeSeriesData.valueKeys || [];
+
+    const allEntities = _sortEntitiesWithKabLast(Object.keys(currentTimeSeriesData.entityMap || {}));
+
+
+
+    // Populate Variant Select if multiple sub-types exist
+    const uniqueSubTypes = [...new Set(
+        (tsOriginalTablesData || []).map(t => t.entity_key || t.headers?.[0] || '').filter(Boolean)
+    )];
+    const varContainer = document.getElementById('ts-insight-variant-container');
+    const selVar = document.getElementById('ts-insight-select-variant');
+    if (selVar && uniqueSubTypes.length > 1) {
+        selVar.innerHTML = `
+            <option value="Semua" ${tsCurrentSubType === 'Semua' ? 'selected' : ''}>Semua Varian</option>
+            ${uniqueSubTypes.map(st => `<option value="${escHtml(st)}" ${tsCurrentSubType === st ? 'selected' : ''}>${escHtml(st)}</option>`).join('')}
+        `;
+    }
+    if (varContainer) {
+        varContainer.style.display = (uniqueSubTypes.length > 1) ? 'flex' : 'none';
+    }
+
+    // Ensure valid defaults
+
+    if (!years.includes(tsInsightYearStart)) tsInsightYearStart = years[0];
+
+    if (!years.includes(tsInsightYearEnd)) tsInsightYearEnd = years[years.length - 1];
+
+    if (!checked.includes(tsInsightActiveVk)) tsInsightActiveVk = checked[0] || (currentTimeSeriesData.valueKeys ? currentTimeSeriesData.valueKeys[0] : null);
+
+
+
+    if (tsInsightSelectedEntities.size === 0) {
+
+        allEntities.forEach(e => tsInsightSelectedEntities.add(e));
+
+    }
+
+
+
+    // Populate Year Start Select
+
+    const selStart = document.getElementById('ts-insight-select-year-start');
+
+    if (selStart) {
+
+        selStart.innerHTML = years.map(y => `<option value="${y}" ${y === tsInsightYearStart ? 'selected' : ''}>Tahun ${y}</option>`).join('');
+
+    }
+
+
+
+    // Populate Year End Select
+
+    const selEnd = document.getElementById('ts-insight-select-year-end');
+
+    if (selEnd) {
+
+        selEnd.innerHTML = years.map(y => `<option value="${y}" ${y === tsInsightYearEnd ? 'selected' : ''}>Tahun ${y}</option>`).join('');
+
+    }
+
+
+
+    // Populate Indicator Select
+
+    const indContainer = document.getElementById('ts-insight-indicator-container');
+
+    const selInd = document.getElementById('ts-insight-select-indicator');
+
+    if (selInd) {
+
+        selInd.innerHTML = checked.map(vk => `<option value="${escHtml(vk)}" ${vk === tsInsightActiveVk ? 'selected' : ''}>${escHtml(vk)}</option>`).join('');
+
+    }
+
+    if (indContainer) {
+
+        indContainer.style.display = (checked.length > 1) ? 'flex' : 'none';
+
+    }
+
+
+
+    // Sinkronkan tsInsightSelectedEntities dari tsHiddenEntities
+    tsInsightSelectedEntities = new Set(allEntities.filter(e => !tsHiddenEntities.has(e)));
+
+    // Populate Searchable Entity Dropdown inside Insight Drawer
+    const listEl = document.getElementById('ts-insight-entity-list');
+    const btnSelectAll = document.getElementById('btn-ts-insight-select-all');
+    const btnClearAll = document.getElementById('btn-ts-insight-clear-all');
+    const btnText = document.getElementById('ts-insight-entity-btn-text');
+
+    function updateInsightEntityBtnText() {
+        if (!btnText) return;
+        const total = allEntities.length;
+        const sel = allEntities.filter(e => !tsHiddenEntities.has(e)).length;
+        if (sel === total) {
+            btnText.textContent = `Semua Rincian (${total})`;
+        } else if (sel === 0) {
+            btnText.textContent = `0 Rincian Terpilih`;
+        } else {
+            btnText.textContent = `${sel} Rincian Terpilih`;
+        }
+    }
+
+    if (listEl) {
+        let listHtml = '';
+        allEntities.forEach(ent => {
+            const isChecked = !tsHiddenEntities.has(ent);
+            listHtml += `
+                <label class="dropdown-item px-1 py-1 ts-insight-entity-item" data-name="${ent.toLowerCase()}" style="display:flex; align-items:center; gap:6px; font-size:0.8rem; cursor:pointer;" onclick="event.stopPropagation();">
+                    <input type="checkbox" class="ts-insight-entity-cb" data-entity="${escHtml(ent)}" ${isChecked ? 'checked' : ''} style="width:16px;height:16px;">
+                    <span class="text-truncate">${escHtml(ent)}</span>
+                </label>
+            `;
+        });
+        listEl.innerHTML = listHtml;
+
+        listEl.querySelectorAll('.ts-insight-entity-cb').forEach(cb => {
+            cb.onchange = function(e) {
+                if (e) e.stopPropagation();
+                const ent = this.getAttribute('data-entity');
+                const isHidden = !this.checked;
+                if (isHidden) {
+                    tsHiddenEntities.add(ent);
+                    tsInsightSelectedEntities.delete(ent);
+                } else {
+                    tsHiddenEntities.delete(ent);
+                    tsInsightSelectedEntities.add(ent);
+                }
+
+                // 2-Way Sync: Update semua checkbox di grafik/tabel
+                document.querySelectorAll(`.ts-entity-cb[data-entity="${CSS.escape(ent)}"]`).forEach(c => {
+                    c.checked = !isHidden;
+                });
+
+                // Update counter badge di tombol filter atas
+                const newVisCount = allEntities.filter(x => !tsHiddenEntities.has(x)).length;
+                const newLabel = (newVisCount === allEntities.length) ? 'Semua' : `${newVisCount}/${allEntities.length}`;
+                document.querySelectorAll('.entity-count-badge').forEach(b => {
+                    b.textContent = newLabel;
+                });
+
+                // Update grafik, legenda, & tabel
+                _syncEntityVisibility(ent, isHidden);
+                if (tsRenderCallback) tsRenderCallback(!isHidden ? ent : null);
+
+                // Update teks tombol & ranking wawasan tren
+                updateInsightEntityBtnText();
+                computeAndRenderTimeSeriesInsights();
+            };
+        });
+    }
+
+    if (btnSelectAll) {
+        btnSelectAll.onclick = function(e) {
+            if (e) e.stopPropagation();
+            tsHiddenEntities.clear();
+            tsInsightSelectedEntities = new Set(allEntities);
+
+            // Update semua checkbox di wawasan tren
+            if (listEl) {
+                listEl.querySelectorAll('.ts-insight-entity-cb').forEach(cb => cb.checked = true);
+            }
+            // Update semua checkbox di atas (grafik & tabel)
+            document.querySelectorAll('.ts-entity-cb').forEach(cb => cb.checked = true);
+            document.querySelectorAll('.entity-count-badge').forEach(b => {
+                b.textContent = 'Semua';
+            });
+
+            // Update grafik, legenda, & tabel
+            allEntities.forEach(x => _syncEntityVisibility(x, false));
+            if (tsRenderCallback) tsRenderCallback(null);
+
+            updateInsightEntityBtnText();
+            computeAndRenderTimeSeriesInsights();
+        };
+    }
+
+    if (btnClearAll) {
+        btnClearAll.onclick = function(e) {
+            if (e) e.stopPropagation();
+            allEntities.forEach(x => tsHiddenEntities.add(x));
+            tsInsightSelectedEntities = new Set();
+
+            // Update semua checkbox di wawasan tren
+            if (listEl) {
+                listEl.querySelectorAll('.ts-insight-entity-cb').forEach(cb => cb.checked = false);
+            }
+            // Update semua checkbox di atas (grafik & tabel)
+            document.querySelectorAll('.ts-entity-cb').forEach(cb => cb.checked = false);
+            document.querySelectorAll('.entity-count-badge').forEach(b => {
+                b.textContent = `0/${allEntities.length}`;
+            });
+
+            // Update grafik, legenda, & tabel
+            allEntities.forEach(x => _syncEntityVisibility(x, true));
+            if (tsRenderCallback) tsRenderCallback(null);
+
+            updateInsightEntityBtnText();
+            computeAndRenderTimeSeriesInsights();
+        };
+    }
+
+    const searchInp = document.getElementById('ts-insight-entity-search');
+    if (searchInp) {
+        searchInp.value = '';
+
+        searchInp.addEventListener('input', function(e) {
+
+            e.stopPropagation();
+
+            const kw = this.value.trim().toLowerCase();
+
+            if (listEl) {
+
+                listEl.querySelectorAll('.ts-insight-entity-item').forEach(item => {
+
+                    const name = item.dataset.name || '';
+
+                    item.style.display = (!kw || name.includes(kw)) ? 'flex' : 'none';
+
+                });
+
+            }
+
+        });
+
+        searchInp.addEventListener('click', function(e) {
+
+            e.stopPropagation();
+
+        });
+
+    }
+
+
+
+    // Populate Trend Multi-Select Dropdown
+    const trendMenu = document.getElementById('ts-insight-trend-menu');
+    const trendCheckAll = document.getElementById('ts-insight-trend-check-all');
+    const trendBtnText = document.getElementById('ts-insight-trend-btn-text');
+
+    function updateInsightTrendBtnText() {
+        if (!trendBtnText) return;
+        const sel = tsInsightSelectedTrends.size;
+        if (sel === 4) {
+            trendBtnText.textContent = 'Semua Tren';
+        } else if (sel === 0) {
+            trendBtnText.textContent = '0 Tren Terpilih';
+        } else if (sel === 2 && tsInsightSelectedTrends.has('up') && tsInsightSelectedTrends.has('down')) {
+            trendBtnText.textContent = 'Naik & Turun (2)';
+        } else if (sel === 1) {
+            if (tsInsightSelectedTrends.has('up')) trendBtnText.textContent = '▲ Kenaikan Saja';
+            else if (tsInsightSelectedTrends.has('down')) trendBtnText.textContent = '▼ Penurunan Saja';
+            else if (tsInsightSelectedTrends.has('stagnant')) trendBtnText.textContent = '― Stagnan Saja';
+            else if (tsInsightSelectedTrends.has('empty')) trendBtnText.textContent = '- Strip Saja';
+        } else {
+            trendBtnText.textContent = `${sel} Tren Terpilih`;
+        }
+        if (trendCheckAll) {
+            trendCheckAll.checked = (sel === 4);
+            trendCheckAll.indeterminate = (sel > 0 && sel < 4);
+        }
+    }
+
+    if (trendMenu) {
+        trendMenu.querySelectorAll('.ts-insight-trend-cb').forEach(cb => {
+            cb.checked = tsInsightSelectedTrends.has(cb.dataset.trend);
+            cb.onchange = function() {
+                const t = this.dataset.trend;
+                if (this.checked) tsInsightSelectedTrends.add(t);
+                else tsInsightSelectedTrends.delete(t);
+                updateInsightTrendBtnText();
+                computeAndRenderTimeSeriesInsights();
+            };
+        });

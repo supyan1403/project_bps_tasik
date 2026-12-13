@@ -1,352 +1,3 @@
-// ===== MASTER DICTIONARY & COLUMN ANOMALY SYSTEM =====
-
-
-
-let currentColumnAnomalies = [];
-
-
-
-async function checkColumnAnomalies(tableId) {
-
-    try {
-
-        const res = await fetch(`${API_BASE}/tables/${tableId}/column-anomalies`);
-
-        if (res.ok) {
-
-            const data = await res.json();
-
-            currentColumnAnomalies = data.anomalies || [];
-
-            return currentColumnAnomalies;
-
-        }
-
-    } catch(e) {
-
-        console.error("Failed to check column anomalies:", e);
-
-    }
-
-    currentColumnAnomalies = [];
-
-    return [];
-
-}
-
-
-
-function getAnomalyInfo(colIndex) {
-
-    return currentColumnAnomalies.find(a => a.col_index === colIndex);
-
-}
-
-
-
-async function dismissColumnAnomalyLocal(tableId, colIndex, header) {
-
-    try {
-
-        const key = `${tableId}:${colIndex}:${header}`;
-
-        const res = await fetch(`${API_BASE}/dismiss-column-anomaly`, {
-
-            method: "POST",
-
-            headers: { "Content-Type": "application/json" },
-
-            body: JSON.stringify({ key: key })
-
-        });
-
-        if (!res.ok) throw new Error("Gagal menandai kolom aman");
-
-        
-
-        await showToast('success', 'Berhasil', 'Kolom ditandai aman (bukan anomali).', 1500);
-
-        
-
-        if (typeof _loadCsvIntoEditor === 'function' && editorState) {
-
-            await _loadCsvIntoEditor(editorState.tableId, editorState.tableName, editorState.mode === 'csv-edit');
-
-        }
-
-    } catch (e) {
-
-        showToast("error", "Error", e.message);
-
-    }
-
-}
-
-
-
-async function dismissAnomalyFromPage(tableId, colIndex, header) {
-
-    try {
-
-        const key = `${tableId}:${colIndex}:${header}`;
-
-        const res = await fetch(`${API_BASE}/dismiss-column-anomaly`, {
-
-            method: "POST",
-
-            headers: { "Content-Type": "application/json" },
-
-            body: JSON.stringify({ key: key })
-
-        });
-
-        if (!res.ok) throw new Error("Gagal menandai kolom aman");
-
-        
-
-        await showToast('success', 'Berhasil', 'Kolom ditandai aman.', 1500);
-
-        
-
-        loadHeaderAnomaliesPage();
-
-    } catch (e) {
-
-        showToast("error", "Error", e.message);
-
-    }
-
-}
-
-
-
-function openMasterDictionary() {
-
-    const modal = new bootstrap.Modal(document.getElementById('masterDictionaryModal'));
-
-    refreshMasterDictList();
-
-    modal.show();
-
-}
-
-
-
-async function refreshMasterDictList() {
-
-    try {
-
-        const res = await fetch(`${API_BASE}/master-dictionary`);
-
-        const data = await res.json();
-
-        const words = data.words || [];
-
-        const listEl = document.getElementById('master-dict-list');
-
-        if (words.length === 0) {
-
-            listEl.innerHTML = '<p style="color: #94a3b8;">Belum ada kata dalam kamus master.</p>';
-
-        } else {
-
-            listEl.innerHTML = words.map(w => `
-
-                <div style="display: flex; justify-content: space-between; align-items: center; padding: 4px 8px; border-bottom: 1px solid #f1f5f9;">
-
-                    <span>${w}</span>
-
-                    <button onclick="deleteMasterWord('${w}')" style="background: none; border: none; color: #ef4444; cursor: pointer; font-size: 0.8rem;">✕</button>
-
-                </div>
-
-            `).join('');
-
-        }
-
-    } catch(e) {
-
-        document.getElementById('master-dict-list').innerHTML = '<p style="color: #ef4444;">Gagal memuat.</p>';
-
-    }
-
-}
-
-
-
-async function addMasterWord() {
-
-    const input = document.getElementById('master-dict-new-word');
-
-    const word = input ? input.value.trim() : '';
-
-    if (!word) return;
-
-    await fetch(`${API_BASE}/master-dictionary/words`, {
-
-        method: 'POST',
-
-        headers: { 'Content-Type': 'application/json' },
-
-        body: JSON.stringify({ words: [word] })
-
-    });
-
-    if (input) input.value = '';
-
-    await refreshMasterDictList();
-
-}
-
-
-
-async function deleteMasterWord(word) {
-
-    await fetch(`${API_BASE}/master-dictionary/words/${encodeURIComponent(word)}`, { method: 'DELETE' });
-
-    await refreshMasterDictList();
-
-}
-
-
-
-async function dismissColumnAnomaly(colIndex) {
-
-    const info = getAnomalyInfo(colIndex);
-
-    if (!info) return;
-
-    await fetch(`${API_BASE}/dismiss-column-anomaly`, {
-
-        method: 'POST',
-
-        headers: { 'Content-Type': 'application/json' },
-
-        body: JSON.stringify({ key: info.key })
-
-    });
-
-    currentColumnAnomalies = currentColumnAnomalies.filter(a => a.col_index !== colIndex);
-
-}
-
-
-
-async function applyColumnSuggestion(tableId, colIndex, suggestionName) {
-
-    if (!suggestionName) return;
-
-    await fetch(`${API_BASE}/tables/${tableId}/apply-column-fix`, {
-
-        method: 'POST',
-
-        headers: { 'Content-Type': 'application/json' },
-
-        body: JSON.stringify({ col_index: colIndex, new_name: suggestionName })
-
-    });
-
-    
-
-    // Refresh tampilan anomali jika berada di halaman anomali
-
-    if (typeof loadHeaderAnomaliesPage === 'function') {
-
-        loadHeaderAnomaliesPage();
-
-    }
-
-}
-
-
-
-async function fixSaranColumn(tableId, colIndex, headerText) {
-
-    try {
-
-        const res = await fetch(`${API_BASE}/master/columns`);
-
-        if (!res.ok) throw new Error('Gagal memuat master columns');
-
-        const data = await res.json();
-
-        const masterCols = data.columns || [];
-
-        const saran = findBestMasterMatch(headerText, masterCols);
-
-        
-
-        if (!saran) {
-
-            showToast('info', 'Tidak Ada Saran', `Tidak ada saran otomatis yang cocok untuk "${headerText}". Gunakan tombol "Cari" untuk mencari secara manual.`);
-
-            return;
-
-        }
-
-
-
-        const confirm = await Swal.fire({
-
-            title: 'Terapkan Saran?',
-
-            text: `Apakah Anda ingin mengubah nama kolom "${headerText}" menjadi "${saran}"?`,
-
-            icon: 'question',
-
-            showCancelButton: true,
-
-            confirmButtonText: 'Ya, Ubah',
-
-            cancelButtonText: 'Batal'
-
-        });
-
-
-
-        if (confirm.isConfirmed) {
-
-            await applyColumnSuggestion(tableId, colIndex, saran);
-
-            if (typeof _loadCsvIntoEditor === 'function' && editorState) {
-
-                await _loadCsvIntoEditor(editorState.tableId, editorState.tableName, editorState.mode === 'csv-edit');
-
-            }
-
-            loadHeaderAnomaliesPage();
-
-            showToast('success', 'Berhasil!', 'Header diganti menjadi "' + saran + '".', 1500);
-
-        }
-
-    } catch (e) {
-
-        showToast('error', 'Gagal', e.message);
-
-    }
-
-}
-
-
-
-async function applySaranAndReload(tableId, colIndex, newName) {
-
-    Swal.close();
-
-    await applyColumnSuggestion(tableId, colIndex, newName);
-
-    if (typeof _loadCsvIntoEditor === 'function' && editorState) {
-
-        await _loadCsvIntoEditor(editorState.tableId, editorState.tableName, editorState.mode === 'csv-edit');
-
-    }
-
-}
-
-
-
-function findBestMasterMatch(headerText, masterCols) {
 
     var q = headerText.toLowerCase().trim();
 
@@ -1190,3 +841,352 @@ function switchSistemTab(tab) {
 
 
 
+// ===================== SISTEM: MODE PEMELIHARAAN =====================
+
+let _maintenanceFlatpickr = null;
+let _maintenanceRepositionAttached = false;
+
+function _updateMaintenanceMinDate(fp) {
+    if (!fp) return;
+    const minD = new Date(Date.now() + 3 * 60 * 1000); // minimal 3 menit ke depan
+    fp.set('minDate', minD);
+}
+
+function _repositionMaintenanceFlatpickr(fp) {
+    if (!fp || !fp.calendarContainer || !fp.element) return;
+    const input = fp.element;
+    const cal = fp.calendarContainer;
+    const rect = input.getBoundingClientRect();
+    const calHeight = Math.max(380, cal.offsetHeight || 380);
+    const calWidth = Math.max(360, cal.offsetWidth || 360);
+    const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
+    const viewportWidth = window.innerWidth || document.documentElement.clientWidth;
+
+    cal.style.position = 'fixed';
+    cal.style.zIndex = '99999';
+
+    // Vertical positioning: cek ruang bawah vs ruang atas
+    const spaceBelow = viewportHeight - rect.bottom;
+    const spaceAbove = rect.top;
+
+    // Jika ruang bawah < 395px (tidak cukup untuk seluruh kalender + time picker) dan ruang atas cukup:
+    // Otomatis buka ke ATAS input agar jam & menit tidak terpotong taskbar/layar
+    if (spaceBelow < calHeight + 15 && spaceAbove >= 240) {
+        const targetTop = Math.max(10, rect.top - calHeight - 6);
+        cal.style.top = targetTop + 'px';
+        cal.classList.add('arrowBottom');
+        cal.classList.remove('arrowTop');
+    } else {
+        // Tampilkan di bawah input
+        cal.style.top = (rect.bottom + 6) + 'px';
+        cal.classList.add('arrowTop');
+        cal.classList.remove('arrowBottom');
+    }
+
+    // Horizontal positioning: sejajar dengan input, tapi pastikan dalam viewport
+    if (viewportWidth < 576) {
+        // Layar mobile: tengahkan
+        cal.style.left = '50%';
+        cal.style.transform = 'translateX(-50%)';
+    } else {
+        cal.style.transform = 'none';
+        let left = rect.left;
+        if (left + calWidth > viewportWidth - 16) {
+            left = Math.max(16, viewportWidth - calWidth - 16);
+        }
+        cal.style.left = left + 'px';
+    }
+}
+
+function updateMaintenanceDurationPreview(selectedDates) {
+    const box = document.getElementById('maintenance-estimate-box');
+    const textEl = document.getElementById('maintenance-estimate-text');
+    if (!box || !textEl) return;
+
+    const date = (selectedDates && selectedDates.length) ? selectedDates[0] :
+                 (_maintenanceFlatpickr && _maintenanceFlatpickr.selectedDates && _maintenanceFlatpickr.selectedDates.length ? _maintenanceFlatpickr.selectedDates[0] : null);
+
+    if (!date) {
+        box.style.display = 'none';
+        return;
+    }
+
+    const diffMs = date.getTime() - Date.now();
+    if (diffMs <= 0) {
+        box.style.display = 'flex';
+        box.className = 'alert alert-danger border py-1.5 px-2.5 mb-2 rounded-2 d-flex align-items-center gap-2';
+        textEl.textContent = 'Waktu selesai sudah lewat dari waktu sekarang. Silakan pilih waktu ke depan.';
+        return;
+    }
+
+    const totalMinutes = Math.round(diffMs / (60 * 1000));
+    let durStr = '';
+    if (totalMinutes < 60) {
+        durStr = `${totalMinutes} menit`;
+    } else {
+        const hours = Math.floor(totalMinutes / 60);
+        const mins = totalMinutes % 60;
+        durStr = mins > 0 ? `${hours} jam ${mins} menit` : `${hours} jam`;
+    }
+
+    const timeFormatted = date.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+    const isToday = (new Date()).toDateString() === date.toDateString();
+    const dayLabel = isToday ? 'Hari ini' : date.toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short' });
+
+    box.style.display = 'flex';
+    box.className = 'alert alert-primary border py-1.5 px-2.5 mb-2 rounded-2 d-flex align-items-center gap-2';
+    textEl.innerHTML = `Durasi pemeliharaan: <strong>~${durStr}</strong> (selesai <strong>${dayLabel} pukul ${timeFormatted} WIB</strong>)`;
+}
+window.updateMaintenanceDurationPreview = updateMaintenanceDurationPreview;
+
+function setMaintenancePreset(preset) {
+    if (!_maintenanceFlatpickr) {
+        _initMaintenanceFlatpickr();
+    }
+    if (!_maintenanceFlatpickr) return;
+
+    const toggle = document.getElementById('maintenance-toggle');
+    const dtGroup = document.getElementById('maintenance-datetime-group');
+    if (toggle && !toggle.checked) {
+        toggle.checked = true;
+        if (dtGroup) dtGroup.style.display = 'block';
+    }
+
+    let targetDate = new Date();
+    if (preset === 'tomorrow_morning') {
+        targetDate.setDate(targetDate.getDate() + 1);
+        targetDate.setHours(8, 0, 0, 0);
+    } else if (typeof preset === 'number') {
+        targetDate = new Date(Date.now() + preset * 60 * 1000);
+    }
+
+    _updateMaintenanceMinDate(_maintenanceFlatpickr);
+    _maintenanceFlatpickr.setDate(targetDate, true);
+    updateMaintenanceDurationPreview([targetDate]);
+}
+window.setMaintenancePreset = setMaintenancePreset;
+
+function _initMaintenanceFlatpickr() {
+    if (_maintenanceFlatpickr) return;
+    const el = document.getElementById('maintenance-end-input');
+    if (!el) return;
+    if (typeof flatpickr === 'undefined') {
+        el.placeholder = 'Error: Date picker gagal dimuat. Muat ulang halaman.';
+        el.disabled = true;
+        return;
+    }
+    _maintenanceFlatpickr = flatpickr(el, {
+        enableTime: true,
+        dateFormat: 'd/m/Y H:i',
+        minuteIncrement: 5,
+        locale: 'id',
+        minDate: new Date(Date.now() + 3 * 60 * 1000),
+        defaultDate: new Date(Date.now() + 60 * 60 * 1000),
+        time_24hr: true,
+        monthSelectorType: 'static',
+        disableMobile: true,
+        onOpen: function(selectedDates, dateStr, instance) {
+            _updateMaintenanceMinDate(instance);
+            _repositionMaintenanceFlatpickr(instance);
+        },
+        onChange: function(selectedDates, dateStr, instance) {
+            updateMaintenanceDurationPreview(selectedDates);
+        },
+        onValueUpdate: function(selectedDates, dateStr, instance) {
+            updateMaintenanceDurationPreview(selectedDates);
+        },
+        position: function(fp, inputElement) {
+            _repositionMaintenanceFlatpickr(fp);
+        }
+    });
+
+    if (!_maintenanceRepositionAttached) {
+        _maintenanceRepositionAttached = true;
+        const mainContent = document.querySelector('.main-content');
+        if (mainContent) {
+            mainContent.addEventListener('scroll', function() {
+                if (_maintenanceFlatpickr && _maintenanceFlatpickr.isOpen) {
+                    _repositionMaintenanceFlatpickr(_maintenanceFlatpickr);
+                }
+            }, { passive: true });
+        }
+        window.addEventListener('resize', function() {
+            if (_maintenanceFlatpickr && _maintenanceFlatpickr.isOpen) {
+                _repositionMaintenanceFlatpickr(_maintenanceFlatpickr);
+            }
+        }, { passive: true });
+    }
+}
+
+let currentMaintenanceMode = '0';
+let currentMaintenanceEnd = '';
+let _userTogglingMaintenance = false;
+
+async function loadMaintenanceStatus() {
+    try {
+        const res = await fetch(`${API_BASE}/auth/maintenance`, { credentials: 'same-origin' });
+        if (!res.ok) throw new Error('Gagal memuat status');
+        const data = await res.json();
+        currentMaintenanceMode = data.mode || '0';
+        currentMaintenanceEnd = data.end_time || '';
+        renderMaintenanceStatus();
+        if (!window._maintenancePolling) {
+            window._maintenancePolling = setInterval(loadMaintenanceStatus, 30000);
+        }
+    } catch (e) {
+        const badge = document.getElementById('maintenance-status-badge');
+        if (badge) {
+            badge.className = 'badge bg-danger';
+            badge.textContent = 'Gagal memuat';
+        }
+    }
+}
+
+function renderMaintenanceStatus() {
+    const badge = document.getElementById('maintenance-status-badge');
+    const toggle = document.getElementById('maintenance-toggle');
+    const dtGroup = document.getElementById('maintenance-datetime-group');
+    const endInfo = document.getElementById('maintenance-end-info');
+    const endDisplay = document.getElementById('maintenance-end-display');
+    const isActive = currentMaintenanceMode === '1';
+
+    if (badge) {
+        badge.className = isActive ? 'badge bg-success' : 'badge bg-secondary';
+        badge.textContent = isActive ? 'Aktif' : 'Nonaktif';
+    }
+
+    if (toggle) toggle.checked = isActive;
+    if (dtGroup && !_userTogglingMaintenance) dtGroup.style.display = isActive ? 'block' : 'none';
+    if (endInfo) endInfo.style.display = isActive && currentMaintenanceEnd ? 'block' : 'none';
+
+    if (endDisplay && currentMaintenanceEnd) {
+        try {
+            const d = new Date(currentMaintenanceEnd);
+            endDisplay.textContent = d.toLocaleString('id-ID', { dateStyle: 'full', timeStyle: 'short' });
+        } catch (e) {
+            endDisplay.textContent = currentMaintenanceEnd;
+        }
+    }
+
+    // Set flatpickr date if maintenance is active and has end time
+    if (_maintenanceFlatpickr && isActive && currentMaintenanceEnd) {
+        try {
+            const endDateObj = new Date(currentMaintenanceEnd);
+            _maintenanceFlatpickr.setDate(endDateObj, true);
+            updateMaintenanceDurationPreview([endDateObj]);
+        } catch(e) {}
+    }
+
+    if (toggle) {
+        toggle.onchange = function () {
+            _userTogglingMaintenance = true;
+            dtGroup.style.display = this.checked ? 'block' : 'none';
+            if (this.checked && _maintenanceFlatpickr) {
+                _updateMaintenanceMinDate(_maintenanceFlatpickr);
+                const curSel = _maintenanceFlatpickr.selectedDates;
+                if (!curSel || !curSel.length || curSel[0].getTime() <= Date.now() + 2 * 60 * 1000) {
+                    const defDate = new Date(Date.now() + 60 * 60 * 1000);
+                    _maintenanceFlatpickr.setDate(defDate, true);
+                    updateMaintenanceDurationPreview([defDate]);
+                } else {
+                    updateMaintenanceDurationPreview(curSel);
+                }
+                _maintenanceFlatpickr.redraw();
+            } else if (!this.checked) {
+                const box = document.getElementById('maintenance-estimate-box');
+                if (box) box.style.display = 'none';
+            }
+            _userTogglingMaintenance = false;
+        };
+    }
+
+}
+
+
+
+async function saveMaintenanceMode() {
+
+    const toggle = document.getElementById('maintenance-toggle');
+
+    const endInput = document.getElementById('maintenance-end-input');
+
+    const mode = toggle.checked ? '1' : '0';
+
+    let endTime = '';
+
+    if (mode === '1') {
+
+        if (_maintenanceFlatpickr) {
+            const selectedDates = _maintenanceFlatpickr.selectedDates;
+            endTime = selectedDates && selectedDates.length ? selectedDates[0].toISOString() : '';
+        } else {
+            endTime = endInput ? endInput.value : '';
+            if (endTime) endTime = new Date(endTime).toISOString();
+        }
+
+        if (!endTime) {
+            Swal.fire({ title: 'Peringatan', text: 'Waktu selesai harus diisi saat mengaktifkan maintenance mode.', icon: 'warning', confirmButtonColor: '#2563eb' });
+            return;
+        }
+
+        const targetMs = new Date(endTime).getTime();
+        if (targetMs - Date.now() < 2 * 60 * 1000) {
+            Swal.fire({
+                title: 'Waktu Terlalu Singkat',
+                text: 'Waktu selesai pemeliharaan minimal 3–5 menit ke depan dari waktu sekarang agar tidak langsung kedaluwarsa saat berpindah halaman.',
+                icon: 'warning',
+                confirmButtonColor: '#2563eb'
+            });
+            return;
+        }
+
+    }
+
+    try {
+
+        const res = await fetch(`${API_BASE}/auth/maintenance`, {
+
+            method: 'POST',
+
+            credentials: 'same-origin',
+
+            headers: { 'Content-Type': 'application/json' },
+
+            body: JSON.stringify({ mode, end_time: endTime })
+
+        });
+
+        const data = await res.json();
+
+        if (!res.ok) throw new Error(data.detail || 'Gagal menyimpan');
+
+        currentMaintenanceMode = mode;
+
+        currentMaintenanceEnd = endTime;
+
+        renderMaintenanceStatus();
+
+        // Cross-tab: notify other tabs to reload (maintenance status changed)
+        try { localStorage.setItem('sipedas_maintenance_event', JSON.stringify({ mode, ts: Date.now() })); } catch(e) {}
+
+        Swal.fire({ title: 'Tersimpan!', text: data.message || 'Maintenance mode berhasil diupdate.', icon: 'success', confirmButtonColor: '#2563eb', timer: 2000 });
+
+    } catch (e) {
+
+        Swal.fire({ title: 'Gagal', text: e.message, icon: 'error', confirmButtonColor: '#2563eb' });
+
+    }
+
+}
+
+
+
+// ===================== SISTEM: LOG AKTIVITAS =====================
+
+
+
+let sistemLogsPage = 1;
+
+const sistemLogsLimit = 20;
+
+/* Detail log dibaca manusiawi (tanpa kurung/kutip JSON mentah).

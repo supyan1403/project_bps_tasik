@@ -1489,3 +1489,97 @@ document.addEventListener("DOMContentLoaded", async () => {
 
 
 
+// ===================== EDITOR STATE =====================
+
+let editorState = {
+
+    tableId: null,
+
+    tableName: '',
+
+    mode: 'csv-view' // 'csv-view', 'csv-edit', or 'db'
+
+};
+
+let previousActivePageId = 'tabel';
+
+
+
+// ===================== ROLE ACCESS CONTROL =====================
+
+function checkRoleAccess(targetPage) {
+
+    const adminPages = ['publikasi', 'import', 'tabel', 'editor', 'admin'];
+
+    const currentRole = window.currentUserRole || "pegawai";
+
+    if (adminPages.includes(targetPage) && currentRole !== 'admin') {
+
+        const titles = {
+
+            publikasi: 'Publikasi',
+
+            import: 'Import Excel',
+
+            tabel: 'Data Tabel',
+
+            editor: 'Editor Data Tabel',
+
+            admin: 'Manajemen Database'
+
+        };
+
+        Swal.fire({
+
+            title: 'Akses Dibatasi',
+
+            html: `Halaman <b>${titles[targetPage] || targetPage}</b> hanya dapat diakses oleh akun <b>Admin SIPEDAS</b>.<br><small class="text-muted">Role Anda saat ini: <b>Operator SIPEDAS</b>. Silakan login sebagai Admin SIPEDAS di sidebar jika Anda adalah Administrator.</small>`,
+
+            icon: 'warning',
+
+            confirmButtonColor: cssVar('--swal-confirm-primary') || cssVar('--indigo-600') || '#4f46e5',
+
+            confirmButtonText: 'Mengerti'
+
+        });
+
+        return false;
+
+    }
+
+    return true;
+
+}
+
+
+
+// ===================== NAVIGATION =====================
+
+function navigate(pageId, element) {
+
+    // Tutup mobile sidebar jika terbuka
+    const mobileSidebar = document.querySelector('.sidebar.mobile-open');
+    if (mobileSidebar) toggleMobileSidebar();
+
+    // Validasi Akses Role Sistem (Pegawai BPS vs Admin)
+
+    if (!checkRoleAccess(pageId)) return;
+
+
+
+    // Jika sedang dalam mode edit dan mencoba keluar dari editor, minta konfirmasi
+
+    if (editorState && editorState.mode === 'csv-edit' && pageId !== 'editor') {
+
+        Swal.fire({
+
+            title: 'Batalkan Pengeditan?',
+
+            text: "Semua perubahan data yang belum disimpan akan hilang.",
+
+            icon: 'warning',
+
+            showCancelButton: true,
+
+            confirmButtonColor: cssVar('--danger') || cssVar('--danger') || '#ef4444',
+

@@ -1,354 +1,3 @@
-// ===================== TIME SERIES INSIGHTS & GROWTH CALCULATIONS =====================
-
-let tsInsightsExpanded = false;
-
-let tsInsightYearStart = null;
-
-let tsInsightYearEnd = null;
-
-let tsInsightActiveVk = null;
-
-const tsHiddenEntities = new Set();
-let tsInsightSelectedEntities = new Set();
-let tsInsightSelectedTrends = new Set(['up', 'down', 'stagnant', 'empty']);
-let tsInsightSearchKeyword = '';
-
-
-
-function toggleTimeSeriesInsights(forceState) {
-
-    const drawer = document.getElementById('ts-insights-drawer');
-    if (!drawer) return;
-    const detailsEl = drawer.closest('details.ts-trend-collapsible');
-    if (!detailsEl) return;
-
-    if (typeof forceState === 'boolean') {
-        detailsEl.open = forceState;
-        tsInsightsExpanded = forceState;
-    } else {
-        detailsEl.open = !detailsEl.open;
-        tsInsightsExpanded = detailsEl.open;
-    }
-
-    if (tsInsightsExpanded) {
-        initInsightFilterOptions();
-        computeAndRenderTimeSeriesInsights();
-    }
-}
-
-document.addEventListener('DOMContentLoaded', function() {
-    var trendDetails = document.querySelector('details.ts-trend-collapsible');
-    if (trendDetails) {
-        trendDetails.addEventListener('toggle', function() {
-            if (trendDetails.open) {
-                tsInsightsExpanded = true;
-                initInsightFilterOptions();
-                computeAndRenderTimeSeriesInsights();
-            }
-        });
-    }
-});
-
-function quickJumpToInsights() {
-    if (!tsInsightsExpanded) {
-        toggleTimeSeriesInsights(true);
-    }
-    setTimeout(() => {
-        const target = document.getElementById('ts-insights-drawer') || document.querySelector('.ts-trend-banner');
-        if (target) {
-            target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }
-    }, 150);
-}
-
-
-
-function initInsightFilterOptions() {
-
-    if (!currentTimeSeriesData || !currentTimeSeriesData.years) return;
-
-
-
-    const years = currentTimeSeriesData.years || [];
-
-    const checked = (typeof getCheckedVKs === 'function' ? getCheckedVKs() : currentTimeSeriesData.valueKeys) || currentTimeSeriesData.valueKeys || [];
-
-    const allEntities = _sortEntitiesWithKabLast(Object.keys(currentTimeSeriesData.entityMap || {}));
-
-
-
-    // Populate Variant Select if multiple sub-types exist
-    const uniqueSubTypes = [...new Set(
-        (tsOriginalTablesData || []).map(t => t.entity_key || t.headers?.[0] || '').filter(Boolean)
-    )];
-    const varContainer = document.getElementById('ts-insight-variant-container');
-    const selVar = document.getElementById('ts-insight-select-variant');
-    if (selVar && uniqueSubTypes.length > 1) {
-        selVar.innerHTML = `
-            <option value="Semua" ${tsCurrentSubType === 'Semua' ? 'selected' : ''}>Semua Varian</option>
-            ${uniqueSubTypes.map(st => `<option value="${escHtml(st)}" ${tsCurrentSubType === st ? 'selected' : ''}>${escHtml(st)}</option>`).join('')}
-        `;
-    }
-    if (varContainer) {
-        varContainer.style.display = (uniqueSubTypes.length > 1) ? 'flex' : 'none';
-    }
-
-    // Ensure valid defaults
-
-    if (!years.includes(tsInsightYearStart)) tsInsightYearStart = years[0];
-
-    if (!years.includes(tsInsightYearEnd)) tsInsightYearEnd = years[years.length - 1];
-
-    if (!checked.includes(tsInsightActiveVk)) tsInsightActiveVk = checked[0] || (currentTimeSeriesData.valueKeys ? currentTimeSeriesData.valueKeys[0] : null);
-
-
-
-    if (tsInsightSelectedEntities.size === 0) {
-
-        allEntities.forEach(e => tsInsightSelectedEntities.add(e));
-
-    }
-
-
-
-    // Populate Year Start Select
-
-    const selStart = document.getElementById('ts-insight-select-year-start');
-
-    if (selStart) {
-
-        selStart.innerHTML = years.map(y => `<option value="${y}" ${y === tsInsightYearStart ? 'selected' : ''}>Tahun ${y}</option>`).join('');
-
-    }
-
-
-
-    // Populate Year End Select
-
-    const selEnd = document.getElementById('ts-insight-select-year-end');
-
-    if (selEnd) {
-
-        selEnd.innerHTML = years.map(y => `<option value="${y}" ${y === tsInsightYearEnd ? 'selected' : ''}>Tahun ${y}</option>`).join('');
-
-    }
-
-
-
-    // Populate Indicator Select
-
-    const indContainer = document.getElementById('ts-insight-indicator-container');
-
-    const selInd = document.getElementById('ts-insight-select-indicator');
-
-    if (selInd) {
-
-        selInd.innerHTML = checked.map(vk => `<option value="${escHtml(vk)}" ${vk === tsInsightActiveVk ? 'selected' : ''}>${escHtml(vk)}</option>`).join('');
-
-    }
-
-    if (indContainer) {
-
-        indContainer.style.display = (checked.length > 1) ? 'flex' : 'none';
-
-    }
-
-
-
-    // Sinkronkan tsInsightSelectedEntities dari tsHiddenEntities
-    tsInsightSelectedEntities = new Set(allEntities.filter(e => !tsHiddenEntities.has(e)));
-
-    // Populate Searchable Entity Dropdown inside Insight Drawer
-    const listEl = document.getElementById('ts-insight-entity-list');
-    const btnSelectAll = document.getElementById('btn-ts-insight-select-all');
-    const btnClearAll = document.getElementById('btn-ts-insight-clear-all');
-    const btnText = document.getElementById('ts-insight-entity-btn-text');
-
-    function updateInsightEntityBtnText() {
-        if (!btnText) return;
-        const total = allEntities.length;
-        const sel = allEntities.filter(e => !tsHiddenEntities.has(e)).length;
-        if (sel === total) {
-            btnText.textContent = `Semua Rincian (${total})`;
-        } else if (sel === 0) {
-            btnText.textContent = `0 Rincian Terpilih`;
-        } else {
-            btnText.textContent = `${sel} Rincian Terpilih`;
-        }
-    }
-
-    if (listEl) {
-        let listHtml = '';
-        allEntities.forEach(ent => {
-            const isChecked = !tsHiddenEntities.has(ent);
-            listHtml += `
-                <label class="dropdown-item px-1 py-1 ts-insight-entity-item" data-name="${ent.toLowerCase()}" style="display:flex; align-items:center; gap:6px; font-size:0.8rem; cursor:pointer;" onclick="event.stopPropagation();">
-                    <input type="checkbox" class="ts-insight-entity-cb" data-entity="${escHtml(ent)}" ${isChecked ? 'checked' : ''} style="width:16px;height:16px;">
-                    <span class="text-truncate">${escHtml(ent)}</span>
-                </label>
-            `;
-        });
-        listEl.innerHTML = listHtml;
-
-        listEl.querySelectorAll('.ts-insight-entity-cb').forEach(cb => {
-            cb.onchange = function(e) {
-                if (e) e.stopPropagation();
-                const ent = this.getAttribute('data-entity');
-                const isHidden = !this.checked;
-                if (isHidden) {
-                    tsHiddenEntities.add(ent);
-                    tsInsightSelectedEntities.delete(ent);
-                } else {
-                    tsHiddenEntities.delete(ent);
-                    tsInsightSelectedEntities.add(ent);
-                }
-
-                // 2-Way Sync: Update semua checkbox di grafik/tabel
-                document.querySelectorAll(`.ts-entity-cb[data-entity="${CSS.escape(ent)}"]`).forEach(c => {
-                    c.checked = !isHidden;
-                });
-
-                // Update counter badge di tombol filter atas
-                const newVisCount = allEntities.filter(x => !tsHiddenEntities.has(x)).length;
-                const newLabel = (newVisCount === allEntities.length) ? 'Semua' : `${newVisCount}/${allEntities.length}`;
-                document.querySelectorAll('.entity-count-badge').forEach(b => {
-                    b.textContent = newLabel;
-                });
-
-                // Update grafik, legenda, & tabel
-                _syncEntityVisibility(ent, isHidden);
-                if (tsRenderCallback) tsRenderCallback(!isHidden ? ent : null);
-
-                // Update teks tombol & ranking wawasan tren
-                updateInsightEntityBtnText();
-                computeAndRenderTimeSeriesInsights();
-            };
-        });
-    }
-
-    if (btnSelectAll) {
-        btnSelectAll.onclick = function(e) {
-            if (e) e.stopPropagation();
-            tsHiddenEntities.clear();
-            tsInsightSelectedEntities = new Set(allEntities);
-
-            // Update semua checkbox di wawasan tren
-            if (listEl) {
-                listEl.querySelectorAll('.ts-insight-entity-cb').forEach(cb => cb.checked = true);
-            }
-            // Update semua checkbox di atas (grafik & tabel)
-            document.querySelectorAll('.ts-entity-cb').forEach(cb => cb.checked = true);
-            document.querySelectorAll('.entity-count-badge').forEach(b => {
-                b.textContent = 'Semua';
-            });
-
-            // Update grafik, legenda, & tabel
-            allEntities.forEach(x => _syncEntityVisibility(x, false));
-            if (tsRenderCallback) tsRenderCallback(null);
-
-            updateInsightEntityBtnText();
-            computeAndRenderTimeSeriesInsights();
-        };
-    }
-
-    if (btnClearAll) {
-        btnClearAll.onclick = function(e) {
-            if (e) e.stopPropagation();
-            allEntities.forEach(x => tsHiddenEntities.add(x));
-            tsInsightSelectedEntities = new Set();
-
-            // Update semua checkbox di wawasan tren
-            if (listEl) {
-                listEl.querySelectorAll('.ts-insight-entity-cb').forEach(cb => cb.checked = false);
-            }
-            // Update semua checkbox di atas (grafik & tabel)
-            document.querySelectorAll('.ts-entity-cb').forEach(cb => cb.checked = false);
-            document.querySelectorAll('.entity-count-badge').forEach(b => {
-                b.textContent = `0/${allEntities.length}`;
-            });
-
-            // Update grafik, legenda, & tabel
-            allEntities.forEach(x => _syncEntityVisibility(x, true));
-            if (tsRenderCallback) tsRenderCallback(null);
-
-            updateInsightEntityBtnText();
-            computeAndRenderTimeSeriesInsights();
-        };
-    }
-
-    const searchInp = document.getElementById('ts-insight-entity-search');
-    if (searchInp) {
-        searchInp.value = '';
-
-        searchInp.addEventListener('input', function(e) {
-
-            e.stopPropagation();
-
-            const kw = this.value.trim().toLowerCase();
-
-            if (listEl) {
-
-                listEl.querySelectorAll('.ts-insight-entity-item').forEach(item => {
-
-                    const name = item.dataset.name || '';
-
-                    item.style.display = (!kw || name.includes(kw)) ? 'flex' : 'none';
-
-                });
-
-            }
-
-        });
-
-        searchInp.addEventListener('click', function(e) {
-
-            e.stopPropagation();
-
-        });
-
-    }
-
-
-
-    // Populate Trend Multi-Select Dropdown
-    const trendMenu = document.getElementById('ts-insight-trend-menu');
-    const trendCheckAll = document.getElementById('ts-insight-trend-check-all');
-    const trendBtnText = document.getElementById('ts-insight-trend-btn-text');
-
-    function updateInsightTrendBtnText() {
-        if (!trendBtnText) return;
-        const sel = tsInsightSelectedTrends.size;
-        if (sel === 4) {
-            trendBtnText.textContent = 'Semua Tren';
-        } else if (sel === 0) {
-            trendBtnText.textContent = '0 Tren Terpilih';
-        } else if (sel === 2 && tsInsightSelectedTrends.has('up') && tsInsightSelectedTrends.has('down')) {
-            trendBtnText.textContent = 'Naik & Turun (2)';
-        } else if (sel === 1) {
-            if (tsInsightSelectedTrends.has('up')) trendBtnText.textContent = '▲ Kenaikan Saja';
-            else if (tsInsightSelectedTrends.has('down')) trendBtnText.textContent = '▼ Penurunan Saja';
-            else if (tsInsightSelectedTrends.has('stagnant')) trendBtnText.textContent = '― Stagnan Saja';
-            else if (tsInsightSelectedTrends.has('empty')) trendBtnText.textContent = '- Strip Saja';
-        } else {
-            trendBtnText.textContent = `${sel} Tren Terpilih`;
-        }
-        if (trendCheckAll) {
-            trendCheckAll.checked = (sel === 4);
-            trendCheckAll.indeterminate = (sel > 0 && sel < 4);
-        }
-    }
-
-    if (trendMenu) {
-        trendMenu.querySelectorAll('.ts-insight-trend-cb').forEach(cb => {
-            cb.checked = tsInsightSelectedTrends.has(cb.dataset.trend);
-            cb.onchange = function() {
-                const t = this.dataset.trend;
-                if (this.checked) tsInsightSelectedTrends.add(t);
-                else tsInsightSelectedTrends.delete(t);
-                updateInsightTrendBtnText();
-                computeAndRenderTimeSeriesInsights();
-            };
-        });
     }
 
     if (trendCheckAll) {
@@ -2798,7 +2447,9 @@ function adminLogout() {
             // Cross-tab sync: notify other tabs about logout
             try { localStorage.setItem('sipedas_auth_event', JSON.stringify({ type: 'logout', ts: Date.now() })); } catch(e) {}
 
-            window.location.href = '/app?_public=1&_t=' + Date.now();
+            try { localStorage.removeItem('sipedas_user_role'); } catch(e) {}
+
+window.location.replace('/app?_public=1&_t=' + Date.now());
         }
 
     });
@@ -3982,3 +3633,352 @@ function openDocFromDashboard(docId) {
 
 
 
+// ===== MASTER DICTIONARY & COLUMN ANOMALY SYSTEM =====
+
+
+
+let currentColumnAnomalies = [];
+
+
+
+async function checkColumnAnomalies(tableId) {
+
+    try {
+
+        const res = await fetch(`${API_BASE}/tables/${tableId}/column-anomalies`);
+
+        if (res.ok) {
+
+            const data = await res.json();
+
+            currentColumnAnomalies = data.anomalies || [];
+
+            return currentColumnAnomalies;
+
+        }
+
+    } catch(e) {
+
+        console.error("Failed to check column anomalies:", e);
+
+    }
+
+    currentColumnAnomalies = [];
+
+    return [];
+
+}
+
+
+
+function getAnomalyInfo(colIndex) {
+
+    return currentColumnAnomalies.find(a => a.col_index === colIndex);
+
+}
+
+
+
+async function dismissColumnAnomalyLocal(tableId, colIndex, header) {
+
+    try {
+
+        const key = `${tableId}:${colIndex}:${header}`;
+
+        const res = await fetch(`${API_BASE}/dismiss-column-anomaly`, {
+
+            method: "POST",
+
+            headers: { "Content-Type": "application/json" },
+
+            body: JSON.stringify({ key: key })
+
+        });
+
+        if (!res.ok) throw new Error("Gagal menandai kolom aman");
+
+        
+
+        await showToast('success', 'Berhasil', 'Kolom ditandai aman (bukan anomali).', 1500);
+
+        
+
+        if (typeof _loadCsvIntoEditor === 'function' && editorState) {
+
+            await _loadCsvIntoEditor(editorState.tableId, editorState.tableName, editorState.mode === 'csv-edit');
+
+        }
+
+    } catch (e) {
+
+        showToast("error", "Error", e.message);
+
+    }
+
+}
+
+
+
+async function dismissAnomalyFromPage(tableId, colIndex, header) {
+
+    try {
+
+        const key = `${tableId}:${colIndex}:${header}`;
+
+        const res = await fetch(`${API_BASE}/dismiss-column-anomaly`, {
+
+            method: "POST",
+
+            headers: { "Content-Type": "application/json" },
+
+            body: JSON.stringify({ key: key })
+
+        });
+
+        if (!res.ok) throw new Error("Gagal menandai kolom aman");
+
+        
+
+        await showToast('success', 'Berhasil', 'Kolom ditandai aman.', 1500);
+
+        
+
+        loadHeaderAnomaliesPage();
+
+    } catch (e) {
+
+        showToast("error", "Error", e.message);
+
+    }
+
+}
+
+
+
+function openMasterDictionary() {
+
+    const modal = new bootstrap.Modal(document.getElementById('masterDictionaryModal'));
+
+    refreshMasterDictList();
+
+    modal.show();
+
+}
+
+
+
+async function refreshMasterDictList() {
+
+    try {
+
+        const res = await fetch(`${API_BASE}/master-dictionary`);
+
+        const data = await res.json();
+
+        const words = data.words || [];
+
+        const listEl = document.getElementById('master-dict-list');
+
+        if (words.length === 0) {
+
+            listEl.innerHTML = '<p style="color: #94a3b8;">Belum ada kata dalam kamus master.</p>';
+
+        } else {
+
+            listEl.innerHTML = words.map(w => `
+
+                <div style="display: flex; justify-content: space-between; align-items: center; padding: 4px 8px; border-bottom: 1px solid #f1f5f9;">
+
+                    <span>${w}</span>
+
+                    <button onclick="deleteMasterWord('${w}')" style="background: none; border: none; color: #ef4444; cursor: pointer; font-size: 0.8rem;">✕</button>
+
+                </div>
+
+            `).join('');
+
+        }
+
+    } catch(e) {
+
+        document.getElementById('master-dict-list').innerHTML = '<p style="color: #ef4444;">Gagal memuat.</p>';
+
+    }
+
+}
+
+
+
+async function addMasterWord() {
+
+    const input = document.getElementById('master-dict-new-word');
+
+    const word = input ? input.value.trim() : '';
+
+    if (!word) return;
+
+    await fetch(`${API_BASE}/master-dictionary/words`, {
+
+        method: 'POST',
+
+        headers: { 'Content-Type': 'application/json' },
+
+        body: JSON.stringify({ words: [word] })
+
+    });
+
+    if (input) input.value = '';
+
+    await refreshMasterDictList();
+
+}
+
+
+
+async function deleteMasterWord(word) {
+
+    await fetch(`${API_BASE}/master-dictionary/words/${encodeURIComponent(word)}`, { method: 'DELETE' });
+
+    await refreshMasterDictList();
+
+}
+
+
+
+async function dismissColumnAnomaly(colIndex) {
+
+    const info = getAnomalyInfo(colIndex);
+
+    if (!info) return;
+
+    await fetch(`${API_BASE}/dismiss-column-anomaly`, {
+
+        method: 'POST',
+
+        headers: { 'Content-Type': 'application/json' },
+
+        body: JSON.stringify({ key: info.key })
+
+    });
+
+    currentColumnAnomalies = currentColumnAnomalies.filter(a => a.col_index !== colIndex);
+
+}
+
+
+
+async function applyColumnSuggestion(tableId, colIndex, suggestionName) {
+
+    if (!suggestionName) return;
+
+    await fetch(`${API_BASE}/tables/${tableId}/apply-column-fix`, {
+
+        method: 'POST',
+
+        headers: { 'Content-Type': 'application/json' },
+
+        body: JSON.stringify({ col_index: colIndex, new_name: suggestionName })
+
+    });
+
+    
+
+    // Refresh tampilan anomali jika berada di halaman anomali
+
+    if (typeof loadHeaderAnomaliesPage === 'function') {
+
+        loadHeaderAnomaliesPage();
+
+    }
+
+}
+
+
+
+async function fixSaranColumn(tableId, colIndex, headerText) {
+
+    try {
+
+        const res = await fetch(`${API_BASE}/master/columns`);
+
+        if (!res.ok) throw new Error('Gagal memuat master columns');
+
+        const data = await res.json();
+
+        const masterCols = data.columns || [];
+
+        const saran = findBestMasterMatch(headerText, masterCols);
+
+        
+
+        if (!saran) {
+
+            showToast('info', 'Tidak Ada Saran', `Tidak ada saran otomatis yang cocok untuk "${headerText}". Gunakan tombol "Cari" untuk mencari secara manual.`);
+
+            return;
+
+        }
+
+
+
+        const confirm = await Swal.fire({
+
+            title: 'Terapkan Saran?',
+
+            text: `Apakah Anda ingin mengubah nama kolom "${headerText}" menjadi "${saran}"?`,
+
+            icon: 'question',
+
+            showCancelButton: true,
+
+            confirmButtonText: 'Ya, Ubah',
+
+            cancelButtonText: 'Batal'
+
+        });
+
+
+
+        if (confirm.isConfirmed) {
+
+            await applyColumnSuggestion(tableId, colIndex, saran);
+
+            if (typeof _loadCsvIntoEditor === 'function' && editorState) {
+
+                await _loadCsvIntoEditor(editorState.tableId, editorState.tableName, editorState.mode === 'csv-edit');
+
+            }
+
+            loadHeaderAnomaliesPage();
+
+            showToast('success', 'Berhasil!', 'Header diganti menjadi "' + saran + '".', 1500);
+
+        }
+
+    } catch (e) {
+
+        showToast('error', 'Gagal', e.message);
+
+    }
+
+}
+
+
+
+async function applySaranAndReload(tableId, colIndex, newName) {
+
+    Swal.close();
+
+    await applyColumnSuggestion(tableId, colIndex, newName);
+
+    if (typeof _loadCsvIntoEditor === 'function' && editorState) {
+
+        await _loadCsvIntoEditor(editorState.tableId, editorState.tableName, editorState.mode === 'csv-edit');
+
+    }
+
+}
+
+
+
+function findBestMasterMatch(headerText, masterCols) {

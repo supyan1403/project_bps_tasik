@@ -1,97 +1,3 @@
-// ===================== EDITOR STATE =====================
-
-let editorState = {
-
-    tableId: null,
-
-    tableName: '',
-
-    mode: 'csv-view' // 'csv-view', 'csv-edit', or 'db'
-
-};
-
-let previousActivePageId = 'tabel';
-
-
-
-// ===================== ROLE ACCESS CONTROL =====================
-
-function checkRoleAccess(targetPage) {
-
-    const adminPages = ['publikasi', 'import', 'tabel', 'editor', 'admin'];
-
-    const currentRole = window.currentUserRole || "pegawai";
-
-    if (adminPages.includes(targetPage) && currentRole !== 'admin') {
-
-        const titles = {
-
-            publikasi: 'Publikasi',
-
-            import: 'Import Excel',
-
-            tabel: 'Data Tabel',
-
-            editor: 'Editor Data Tabel',
-
-            admin: 'Manajemen Database'
-
-        };
-
-        Swal.fire({
-
-            title: 'Akses Dibatasi',
-
-            html: `Halaman <b>${titles[targetPage] || targetPage}</b> hanya dapat diakses oleh akun <b>Admin SIPEDAS</b>.<br><small class="text-muted">Role Anda saat ini: <b>Operator SIPEDAS</b>. Silakan login sebagai Admin SIPEDAS di sidebar jika Anda adalah Administrator.</small>`,
-
-            icon: 'warning',
-
-            confirmButtonColor: cssVar('--swal-confirm-primary') || cssVar('--indigo-600') || '#4f46e5',
-
-            confirmButtonText: 'Mengerti'
-
-        });
-
-        return false;
-
-    }
-
-    return true;
-
-}
-
-
-
-// ===================== NAVIGATION =====================
-
-function navigate(pageId, element) {
-
-    // Tutup mobile sidebar jika terbuka
-    const mobileSidebar = document.querySelector('.sidebar.mobile-open');
-    if (mobileSidebar) toggleMobileSidebar();
-
-    // Validasi Akses Role Sistem (Pegawai BPS vs Admin)
-
-    if (!checkRoleAccess(pageId)) return;
-
-
-
-    // Jika sedang dalam mode edit dan mencoba keluar dari editor, minta konfirmasi
-
-    if (editorState && editorState.mode === 'csv-edit' && pageId !== 'editor') {
-
-        Swal.fire({
-
-            title: 'Batalkan Pengeditan?',
-
-            text: "Semua perubahan data yang belum disimpan akan hilang.",
-
-            icon: 'warning',
-
-            showCancelButton: true,
-
-            confirmButtonColor: cssVar('--danger') || cssVar('--danger') || '#ef4444',
-
             cancelButtonColor: cssVar('--swal-cancel') || cssVar('--text-muted') || '#cbd5e1',
 
             confirmButtonText: 'Ya, Batalkan',
@@ -1008,13 +914,7 @@ async function loadDashboardStats(isManual = false) {
         recentListEl.innerHTML = sortedDocs.map(d => {
             const isExcel = (d.filename || '').toLowerCase().endsWith('.xlsx') || d.status === 'ready_excel';
             const pubTitle = d.year ? `Publikasi ${d.year}` : (d.filename || '').replace(/\.(pdf|xlsx)$/i, '');
-            const iconHtml = isExcel 
-                ? `<div class="rounded-3 bg-success bg-opacity-10 text-success flex-shrink-0 d-flex align-items-center justify-content-center" style="width: 42px; height: 42px; font-size: 1.2rem;">
-                       <i class="bi bi-file-earmark-spreadsheet-fill"></i>
-                   </div>`
-                : `<div class="rounded-3 bg-danger bg-opacity-10 text-danger flex-shrink-0 d-flex align-items-center justify-content-center" style="width: 42px; height: 42px; font-size: 1.2rem;">
-                       <i class="bi bi-file-earmark-pdf"></i>
-                   </div>`;
+            const iconHtml = '';
             return `
                 <div class="recent-doc-item d-flex align-items-center justify-content-between rounded-3 border shadow-2xs" style="padding: 0.95rem 1.25rem;">
                     <div class="d-flex align-items-center min-w-0" style="gap: 16px;">
@@ -2281,5 +2181,208 @@ async function loadDocuments() {
 
 }
 
+
+
+// ===== IMPORT EXCEL PAGE =====
+
+let importSrcTables = [];
+
+
+
+function syncImportColYear() {
+
+    const pubYearInp = document.getElementById('import-pub-year');
+
+    const colYearInp = document.getElementById('import-col-year');
+
+    if (!pubYearInp || !colYearInp) return;
+
+    const py = parseInt(pubYearInp.value, 10);
+
+    if (!isNaN(py) && py > 1900) {
+
+        colYearInp.value = py - 1;
+
+    }
+
+}
+
+
+
+async function loadImportExcelPage() {
+
+    const srcSelect = document.getElementById('import-src-doc');
+
+    if (!srcSelect) return;
+
+    try {
+
+        const res = await fetch(`${API_BASE}/documents`);
+
+        const docs = await res.json();
+
+        srcSelect.innerHTML = '<option value="">-- Pilih publikasi --</option>';
+
+        docs.filter(d => d.status === 'ready')
+
+            .sort((a, b) => (b.year || 0) - (a.year || 0))
+
+            .forEach(d => {
+
+                const opt = document.createElement('option');
+
+                opt.value = d.id;
+
+                opt.dataset.year = d.year || '';
+
+                const dataYear = d.year ? d.year - 1 : '-';
+
+                opt.textContent = `Publikasi ${d.year} (Data ${dataYear}) - ${d.filename}`;
+
+                srcSelect.appendChild(opt);
+
+            });
+
+        document.getElementById('import-src-bab').innerHTML = '<option value="">-- Pilih Bab --</option>';
+
+        document.getElementById('import-src-table').innerHTML = '<option value="">-- Pilih Tabel --</option>';
+
+        document.getElementById('import-template-hint').textContent = '';
+
+        
+
+        // Muat daftar publikasi hasil import template
+
+        loadImportedExcelPublications();
+
+    } catch (err) {
+
+        showToast('error', 'Gagal', `Gagal memuat publikasi: ${err.message}`);
+
+    }
+
+}
+
+
+
+async function loadImportedExcelPublications() {
+
+    const listEl = document.getElementById('excel-imported-pub-list');
+
+    if (!listEl) return;
+
+    try {
+
+        const res = await fetch(`${API_BASE}/documents`);
+
+        const docs = await res.json();
+
+        const excelDocs = docs.filter(doc => (doc.filename || '').toLowerCase().endsWith('.xlsx') || doc.status === 'ready_excel');
+
+        
+
+        if (excelDocs.length === 0) {
+
+            listEl.innerHTML = `
+
+                <div class="text-center py-3 text-muted" style="font-size:0.82rem;">
+
+                    <i class="bi bi-info-circle me-1"></i> Belum ada publikasi yang diimpor dari template Excel.
+
+                </div>
+
+            `;
+
+            return;
+
+        }
+
+
+
+        // Ambil jumlah tabel per dokumen secara paralel
+
+        const docCounts = await Promise.all(excelDocs.map(async (doc) => {
+
+            try {
+
+                const tblRes = await fetch(`${API_BASE}/documents/${doc.id}/tables`);
+
+                if (tblRes.ok) {
+
+                    const tbls = await tblRes.json();
+
+                    return { id: doc.id, count: Array.isArray(tbls) ? tbls.length : 0 };
+
+                }
+
+            } catch (_) {}
+
+            return { id: doc.id, count: 0 };
+
+        }));
+
+        const tableCountMap = {};
+
+        docCounts.forEach(dc => {
+
+            tableCountMap[dc.id] = dc.count;
+
+        });
+
+
+
+        listEl.innerHTML = excelDocs.map(doc => {
+            const count = tableCountMap[doc.id] || 0;
+            return `
+                <div class="excel-pub-card p-3 rounded-3 d-flex justify-content-between align-items-center flex-wrap gap-3">
+                    <div class="d-flex flex-column gap-1.5" style="min-width:280px;">
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <div class="pub-card-icon-box d-flex align-items-center justify-content-center rounded-2" style="width:32px; height:32px; font-size:1.1rem; background: var(--primary-faint, #eff6ff); color: var(--primary, #1e40af);">
+                                <i class="bi bi-journal-bookmark-fill"></i>
+                            </div>
+                            <span class="fw-bold pub-card-title text-dark" style="font-size:0.95rem;">Publikasi Kabupaten Tasikmalaya Dalam Angka ${doc.year}</span>
+                        </div>
+                        <div class="pub-card-subtext small d-flex gap-3 align-items-center flex-wrap" style="font-size:0.8rem; margin-left: 40px;">
+                            <span class="d-inline-flex align-items-center gap-1"><i class="bi bi-calendar3"></i> Tahun Publikasi: <strong class="pub-card-strong">${doc.year}</strong> (Data ${doc.year ? doc.year - 1 : '-'})</span>
+                            <span class="opacity-50">•</span>
+                            <span class="d-inline-flex align-items-center gap-1"><i class="bi bi-table text-primary"></i> <strong class="text-primary">${count} Tabel</strong> Aktif</span>
+                        </div>
+                    </div>
+
+                    <div class="d-flex align-items-center gap-2 flex-wrap ms-auto">
+
+                        <button class="btn btn-edit-bab btn-sm px-3 py-1.5 d-inline-flex align-items-center gap-1.5 rounded-2" onclick="openTocEditor(${doc.id}, 'Publikasi ${doc.year}')" style="font-size:0.82rem; font-weight:500;" title="Edit daftar nama bab untuk Publikasi ${doc.year}">
+
+                            <i class="bi bi-pencil-square text-primary"></i> Edit Bab Manual
+
+                        </button>
+
+                        <button class="btn btn-primary btn-sm px-3 py-1.5 d-inline-flex align-items-center gap-1.5 rounded-2 shadow-sm" onclick="viewState.selectedDocId=${doc.id}; viewState.selectedBabNum=null; navigateDataTabelTab('publikasi');" style="font-size:0.82rem; font-weight:500;" title="Lihat semua tabel di Publikasi ${doc.year}">
+
+                            <i class="bi bi-folder2-open"></i> Buka Data Tabel
+
+                        </button>
+
+                        <button class="btn btn-outline-danger btn-sm px-2.5 py-1.5 d-inline-flex align-items-center rounded-2" onclick="deleteDocument(${doc.id})" style="font-size:0.82rem;" title="Hapus publikasi ini">
+
+                            <i class="bi bi-trash"></i>
+
+                        </button>
+
+                    </div>
+
+                </div>
+
+            `;
+
+        }).join('');
+
+    } catch (err) {
+
+        listEl.innerHTML = `<div class="text-danger small p-2">Gagal memuat status publikasi Excel: ${err.message}</div>`;
+
+    }
+
+}
 
 

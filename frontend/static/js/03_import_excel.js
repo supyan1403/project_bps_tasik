@@ -1,206 +1,3 @@
-// ===== IMPORT EXCEL PAGE =====
-
-let importSrcTables = [];
-
-
-
-function syncImportColYear() {
-
-    const pubYearInp = document.getElementById('import-pub-year');
-
-    const colYearInp = document.getElementById('import-col-year');
-
-    if (!pubYearInp || !colYearInp) return;
-
-    const py = parseInt(pubYearInp.value, 10);
-
-    if (!isNaN(py) && py > 1900) {
-
-        colYearInp.value = py - 1;
-
-    }
-
-}
-
-
-
-async function loadImportExcelPage() {
-
-    const srcSelect = document.getElementById('import-src-doc');
-
-    if (!srcSelect) return;
-
-    try {
-
-        const res = await fetch(`${API_BASE}/documents`);
-
-        const docs = await res.json();
-
-        srcSelect.innerHTML = '<option value="">-- Pilih publikasi --</option>';
-
-        docs.filter(d => d.status === 'ready')
-
-            .sort((a, b) => (b.year || 0) - (a.year || 0))
-
-            .forEach(d => {
-
-                const opt = document.createElement('option');
-
-                opt.value = d.id;
-
-                opt.dataset.year = d.year || '';
-
-                const dataYear = d.year ? d.year - 1 : '-';
-
-                opt.textContent = `Publikasi ${d.year} (Data ${dataYear}) - ${d.filename}`;
-
-                srcSelect.appendChild(opt);
-
-            });
-
-        document.getElementById('import-src-bab').innerHTML = '<option value="">-- Pilih Bab --</option>';
-
-        document.getElementById('import-src-table').innerHTML = '<option value="">-- Pilih Tabel --</option>';
-
-        document.getElementById('import-template-hint').textContent = '';
-
-        
-
-        // Muat daftar publikasi hasil import template
-
-        loadImportedExcelPublications();
-
-    } catch (err) {
-
-        showToast('error', 'Gagal', `Gagal memuat publikasi: ${err.message}`);
-
-    }
-
-}
-
-
-
-async function loadImportedExcelPublications() {
-
-    const listEl = document.getElementById('excel-imported-pub-list');
-
-    if (!listEl) return;
-
-    try {
-
-        const res = await fetch(`${API_BASE}/documents`);
-
-        const docs = await res.json();
-
-        const excelDocs = docs.filter(doc => (doc.filename || '').toLowerCase().endsWith('.xlsx') || doc.status === 'ready_excel');
-
-        
-
-        if (excelDocs.length === 0) {
-
-            listEl.innerHTML = `
-
-                <div class="text-center py-3 text-muted" style="font-size:0.82rem;">
-
-                    <i class="bi bi-info-circle me-1"></i> Belum ada publikasi yang diimpor dari template Excel.
-
-                </div>
-
-            `;
-
-            return;
-
-        }
-
-
-
-        // Ambil jumlah tabel per dokumen secara paralel
-
-        const docCounts = await Promise.all(excelDocs.map(async (doc) => {
-
-            try {
-
-                const tblRes = await fetch(`${API_BASE}/documents/${doc.id}/tables`);
-
-                if (tblRes.ok) {
-
-                    const tbls = await tblRes.json();
-
-                    return { id: doc.id, count: Array.isArray(tbls) ? tbls.length : 0 };
-
-                }
-
-            } catch (_) {}
-
-            return { id: doc.id, count: 0 };
-
-        }));
-
-        const tableCountMap = {};
-
-        docCounts.forEach(dc => {
-
-            tableCountMap[dc.id] = dc.count;
-
-        });
-
-
-
-        listEl.innerHTML = excelDocs.map(doc => {
-            const count = tableCountMap[doc.id] || 0;
-            return `
-                <div class="excel-pub-card p-3 rounded-3 d-flex justify-content-between align-items-center flex-wrap gap-3">
-                    <div class="d-flex flex-column gap-1.5" style="min-width:280px;">
-                        <div class="d-flex align-items-center gap-2 flex-wrap">
-                            <div class="pub-card-icon-box d-flex align-items-center justify-content-center rounded-2" style="width:32px; height:32px; font-size:1.1rem; background: var(--primary-faint, #eff6ff); color: var(--primary, #1e40af);">
-                                <i class="bi bi-journal-bookmark-fill"></i>
-                            </div>
-                            <span class="fw-bold pub-card-title text-dark" style="font-size:0.95rem;">Publikasi Kabupaten Tasikmalaya Dalam Angka ${doc.year}</span>
-                        </div>
-                        <div class="pub-card-subtext small d-flex gap-3 align-items-center flex-wrap" style="font-size:0.8rem; margin-left: 40px;">
-                            <span class="d-inline-flex align-items-center gap-1"><i class="bi bi-calendar3"></i> Tahun Publikasi: <strong class="pub-card-strong">${doc.year}</strong> (Data ${doc.year ? doc.year - 1 : '-'})</span>
-                            <span class="opacity-50">•</span>
-                            <span class="d-inline-flex align-items-center gap-1"><i class="bi bi-table text-primary"></i> <strong class="text-primary">${count} Tabel</strong> Aktif</span>
-                        </div>
-                    </div>
-
-                    <div class="d-flex align-items-center gap-2 flex-wrap ms-auto">
-
-                        <button class="btn btn-edit-bab btn-sm px-3 py-1.5 d-inline-flex align-items-center gap-1.5 rounded-2" onclick="openTocEditor(${doc.id}, 'Publikasi ${doc.year}')" style="font-size:0.82rem; font-weight:500;" title="Edit daftar nama bab untuk Publikasi ${doc.year}">
-
-                            <i class="bi bi-pencil-square text-primary"></i> Edit Bab Manual
-
-                        </button>
-
-                        <button class="btn btn-primary btn-sm px-3 py-1.5 d-inline-flex align-items-center gap-1.5 rounded-2 shadow-sm" onclick="viewState.selectedDocId=${doc.id}; viewState.selectedBabNum=null; navigateDataTabelTab('publikasi');" style="font-size:0.82rem; font-weight:500;" title="Lihat semua tabel di Publikasi ${doc.year}">
-
-                            <i class="bi bi-folder2-open"></i> Buka Data Tabel
-
-                        </button>
-
-                        <button class="btn btn-outline-danger btn-sm px-2.5 py-1.5 d-inline-flex align-items-center rounded-2" onclick="deleteDocument(${doc.id})" style="font-size:0.82rem;" title="Hapus publikasi ini">
-
-                            <i class="bi bi-trash"></i>
-
-                        </button>
-
-                    </div>
-
-                </div>
-
-            `;
-
-        }).join('');
-
-    } catch (err) {
-
-        listEl.innerHTML = `<div class="text-danger small p-2">Gagal memuat status publikasi Excel: ${err.message}</div>`;
-
-    }
-
-}
-
-
 
 async function importLoadTables() {
 
@@ -1382,4 +1179,349 @@ let viewState = {
     selectedDocId: null,
     selectedBabNum: null
 };
+
+// Page 3: Tabel Data (CRUD)
+async function populateDocumentList() {
+    let docs = window.__cachedDocsList;
+    const container = document.getElementById("document-list-container");
+    if (!container) return;
+
+    if (!docs) {
+        try {
+            const cachedDocsStr = localStorage.getItem('sipedas_docs_cache');
+            if (cachedDocsStr) {
+                docs = JSON.parse(cachedDocsStr);
+                window.__cachedDocsList = docs;
+            }
+        } catch (e) {}
+    }
+
+    const fetchWithTimeout = (url, timeoutMs = 8000) => {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), timeoutMs);
+        return fetch(url, { signal: controller.signal })
+            .then(r => { clearTimeout(timer); return r.ok ? r.json() : []; })
+            .catch(err => {
+                clearTimeout(timer);
+                throw err;
+            });
+    };
+
+    let docChapters = {};
+    let preloadedTables = null;
+    let results;
+
+    try {
+        const fetchPromises = [
+            fetchWithTimeout(`${API_BASE}/documents`)
+        ];
+        if (viewState.selectedDocId) {
+            fetchPromises.push(fetchWithTimeout(`${API_BASE}/documents/${viewState.selectedDocId}/toc`));
+            fetchPromises.push(fetchWithTimeout(`${API_BASE}/documents/${viewState.selectedDocId}/tables`));
+        }
+        results = await Promise.all(fetchPromises);
+    } catch (netErr) {
+        console.warn("[populateDocumentList] Jaringan lambat/terputus:", netErr);
+        container.innerHTML = `
+            <div class="text-center py-5">
+                <div class="mb-3 text-warning">
+                    <i class="bi bi-wifi-off" style="font-size: 3rem;"></i>
+                </div>
+                <h5 class="fw-bold mb-2">Koneksi Lambat atau Terputus</h5>
+                <p class="text-muted mb-4" style="max-width: 480px; margin: 0 auto; font-size: 0.9rem;">
+                    Gagal memuat data karena batas waktu tunggu (8 detik) habis. Pastikan koneksi internet Anda aktif.
+                </p>
+                <div class="d-flex justify-content-center gap-2">
+                    <button class="btn btn-primary rounded-pill px-4" onclick="populateDocumentList()">
+                        <i class="bi bi-arrow-clockwise me-1"></i> Coba Lagi
+                    </button>
+                    <button class="btn btn-outline-secondary rounded-pill px-4" onclick="viewState.selectedDocId=null; viewState.selectedBabNum=null; populateDocumentList();">
+                        <i class="bi bi-arrow-left me-1"></i> Kembali ke Dokumen
+                    </button>
+                </div>
+            </div>
+        `;
+        return;
+    }
+
+    const freshDocs = results[0];
+    if (freshDocs && freshDocs.length > 0) {
+        docs = freshDocs;
+        window.__cachedDocsList = docs;
+        try { localStorage.setItem('sipedas_docs_cache', JSON.stringify(docs)); } catch (e) {}
+    }
+
+    if (viewState.selectedDocId) {
+        const tocData = results[1] || [];
+        preloadedTables = results[2] || [];
+        tocData.forEach(item => {
+
+                    // Cari pola "Bab" diikuti angka biasa atau romawi
+
+                    const match = item.title.match(/Bab\s+(\d+|[IVXLCDM]+)(?:\s*[\-\–\—\.\:]\s*(.*))?/i);
+
+                    if (match) {
+
+                        const rawNum = match[1];
+
+                        let num = parseInt(rawNum, 10);
+
+                        if (isNaN(num)) {
+
+                            num = romanToInt(rawNum) || rawNum;
+
+                        }
+
+                        let name = match[2] ? match[2].trim() : "";
+
+                        
+
+                        // Jika match[2] kosong tetapi ada tanda "-" di string asli, coba pecah manual
+
+                        if (!name && item.title.includes("-")) {
+
+                            const parts = item.title.split("-");
+
+                            if (parts.length > 1) {
+
+                                name = parts.slice(1).join("-").trim();
+
+                            }
+
+                        }
+
+                        
+
+                        docChapters[num] = name;
+                    }
+                });
+            }
+
+
+
+    const STANDARD_BPS_CHAPTERS = {
+
+        1: "Geografi dan Iklim",
+
+        2: "Pemerintahan",
+
+        3: "Penduduk dan Ketenagakerjaan",
+
+        4: "Sosial dan Kesejahteraan Rakyat",
+
+        5: "Pertanian, Kehutanan, dan Perikanan",
+
+        6: "Industri, Pertambangan, Energi, dan Air",
+
+        7: "Pariwisata",
+
+        8: "Transportasi dan Komunikasi",
+
+        9: "Koperasi dan Usaha Mikro Kecil Menengah (UMKM)",
+
+        10: "Pengeluaran dan Konsumsi Penduduk",
+
+        11: "Perdagangan",
+
+        12: "Pendapatan Regional",
+
+        13: "Perbandingan Regional / Antar Wilayah"
+
+    };
+
+
+
+    const getChapterTitle = (num) => {
+        if (docChapters && docChapters[num]) return docChapters[num];
+        if (STANDARD_BPS_CHAPTERS[num]) return STANDARD_BPS_CHAPTERS[num];
+        return "";
+    };
+
+    window.__documentsList = docs;
+    window.__getChapterTitle = getChapterTitle;
+    if (typeof updateSearchScopeIndicator === 'function') {
+        updateSearchScopeIndicator();
+    }
+
+
+
+    container.innerHTML = "";
+
+    // ===================== NAV BAR: Breadcrumb + Action Buttons =====================
+    const navBar = document.createElement("div");
+    navBar.className = "doc-breadcrumb";
+    navBar.style.marginBottom = "1rem";
+    navBar.style.fontSize = "0.95rem";
+    navBar.style.padding = "0.75rem 1.25rem";
+    navBar.style.borderRadius = "8px";
+    navBar.style.background = "var(--bg-page, #f8fafc)";
+    navBar.style.border = "1px solid var(--border, #e2e8f0)";
+    navBar.style.display = "flex";
+    navBar.style.justifyContent = "space-between";
+    navBar.style.alignItems = "center";
+    navBar.style.gap = "12px";
+    navBar.style.flexWrap = "wrap";
+    
+    // KIRI: Breadcrumb links
+    const bcLeft = document.createElement("div");
+    bcLeft.style.display = "flex";
+    bcLeft.style.alignItems = "center";
+    bcLeft.style.gap = "8px";
+    bcLeft.style.flexWrap = "wrap";
+    
+    let bcHTML = `<span class="doc-bc-link d-inline-flex align-items-center" style="cursor:pointer; color:var(--info, #2563eb); font-weight:600; padding:4px 8px; border-radius:6px;" onclick="viewState.selectedDocId=null; viewState.selectedBabNum=null; populateDocumentList();"><i class="bi bi-folder2 me-2 fs-6"></i> Semua Dokumen</span>`;
+    
+    const doc = docs.find(d => d.id === viewState.selectedDocId);
+    if (viewState.selectedDocId && doc) {
+        const pubLabel = doc.year ? `Publikasi ${doc.year}` : doc.filename;
+        bcHTML += `<span style="color:#94a3b8;">/</span><span class="doc-bc-link" style="cursor:pointer; color:var(--info, #2563eb); font-weight:600; padding:4px 8px; border-radius:6px;" onclick="viewState.selectedBabNum=null; populateDocumentList();">${pubLabel}</span>`;
+        if (viewState.selectedBabNum !== null) {
+            const chapterTitle = getChapterTitle(viewState.selectedBabNum);
+            const chapterSuffix = chapterTitle ? ` - ${chapterTitle}` : "";
+            bcHTML += `<span style="color:#94a3b8;">/</span><span class="doc-bc-active" style="font-weight:600; padding:4px 8px; color:var(--text-primary, #0f172a);">Bab ${viewState.selectedBabNum}${chapterSuffix}</span>`;
+        }
+    }
+    bcLeft.innerHTML = bcHTML;
+    navBar.appendChild(bcLeft);
+    
+    // KANAN: Action buttons
+    const bcRight = document.createElement("div");
+    bcRight.style.display = "flex";
+    bcRight.style.alignItems = "center";
+    bcRight.style.gap = "8px";
+    bcRight.style.flexWrap = "wrap";
+    
+    if (viewState.selectedDocId && doc && viewState.selectedBabNum === null) {
+        bcRight.innerHTML = `
+            <button onclick="openCreateBabModal(${doc.id})" class="btn btn-sm btn-primary fw-semibold px-3 py-1.5 rounded-3 d-inline-flex align-items-center gap-1.5 shadow-sm">
+                <i class="bi bi-folder-plus"></i> Tambah Bab
+            </button>
+            <button onclick="openCreateTableModal(${doc.id})" class="btn btn-sm fw-semibold px-3 py-1.5 rounded-3 d-inline-flex align-items-center gap-1.5 shadow-sm" style="background:#059669; border-color:#059669; color:white;">
+                <i class="bi bi-plus-circle-fill"></i> Tambah Tabel
+            </button>
+            <button onclick="deleteAllTablesForDoc(${doc.id}, '${doc.filename.replace(/'/g, "\'")}')" class="btn btn-sm btn-outline-danger fw-semibold px-3 py-1.5 rounded-3 d-inline-flex align-items-center gap-1.5">
+                <i class="bi bi-trash"></i> Hapus Semua
+            </button>
+        `;
+    } else if (viewState.selectedDocId && doc && viewState.selectedBabNum !== null) {
+        bcRight.innerHTML = `
+            <button onclick="openCreateTableModal(${doc.id}, ${viewState.selectedBabNum})" class="btn btn-sm fw-semibold px-3 py-1.5 rounded-3 d-inline-flex align-items-center gap-1.5 shadow-sm" style="background:#059669; border-color:#059669; color:white;">
+                <i class="bi bi-plus-circle-fill"></i> Tambah Tabel
+            </button>
+            <button onclick="deleteAllTablesForBab(${doc.id}, ${viewState.selectedBabNum})" class="btn btn-sm btn-outline-danger fw-semibold px-3 py-1.5 rounded-3 d-inline-flex align-items-center gap-1.5">
+                <i class="bi bi-trash"></i> Hapus Tabel Bab
+            </button>
+        `;
+    } else {
+        bcRight.innerHTML = `
+            <button onclick="openCreateTableModal()" class="btn btn-sm fw-semibold px-3 py-1.5 rounded-3 d-inline-flex align-items-center gap-1.5 shadow-sm" style="background:#059669; border-color:#059669; color:white;">
+                <i class="bi bi-plus-circle-fill"></i> Tambah Tabel Baru
+            </button>
+            <button onclick="openCreateDocModal()" class="btn btn-sm btn-outline-primary fw-semibold px-3 py-1.5 rounded-3 d-inline-flex align-items-center gap-1.5">
+                <i class="bi bi-journal-plus"></i> Publikasi Baru
+            </button>
+        `;
+    }
+    navBar.appendChild(bcRight);
+    container.appendChild(navBar);
+
+    
+
+    if (!viewState.selectedDocId) {
+
+        // LEVEL 1: Tampilkan Grid Dokumen
+        const grid = document.createElement("div");
+        grid.className = "doc-folder-grid";
+        grid.style.display = "grid";
+        grid.style.gridTemplateColumns = "repeat(auto-fill, minmax(320px, 1fr))";
+        grid.style.gap = "1.5rem";
+        
+        for (const d of docs) {
+            if(d.status === 'ready' || d.status.startsWith('extracting') || d.status.startsWith('done')) {
+                const card = document.createElement("div");
+                card.className = "doc-folder-card";
+                card.style.borderRadius = "16px";
+                card.style.padding = "2rem 1.5rem";
+                card.style.cursor = "pointer";
+                card.style.position = "relative";
+                card.style.display = "flex";
+                card.style.flexDirection = "column";
+                card.style.justifyContent = "space-between";
+                card.style.alignItems = "center";
+                card.style.minHeight = "230px";
+
+                card.onclick = (e) => {
+                    if (e.target.closest('.doc-action-btn') || e.target.closest('button')) return;
+                    viewState.selectedDocId = d.id;
+                    viewState.selectedBabNum = null;
+                    renderDocLevelSkeleton(d.year ? `Publikasi ${d.year}` : d.filename);
+                    populateDocumentList();
+                };
+
+                let loadingBadge = '';
+                if (d.status.startsWith('extracting')) {
+                    loadingBadge = `
+                        <div style="position:absolute; top:15px; right:15px; display:flex; align-items:center; gap:6px; background:#fffbeb; color:#b45309; padding:4px 10px; border-radius:20px; font-size:0.8rem; font-weight:700; border:1px solid #fcd34d; box-shadow:0 2px 4px rgba(0,0,0,0.05); z-index:5;">
+                            <div style="width:12px; height:12px; border:2px solid #fcd34d; border-top-color:#b45309; border-radius:50%; animation:spin 1s linear infinite;"></div>
+                            <style>@keyframes spin { 100% { transform: rotate(360deg); } }</style>
+                            Mengekstrak...
+                        </div>`;
+                }
+
+                const actionButtons = `
+                    <div class="doc-card-actions" style="position:absolute; top:12px; right:12px; display:flex; gap:6px; z-index:5;" onclick="event.stopPropagation()">
+                        <button class="doc-action-btn btn-edit" title="Edit Publikasi" onclick="openEditDocModal(${d.id}, ${d.year || "null"}, ${d.data_year !== null && d.data_year !== undefined ? d.data_year : "null"}, '${_escJs(d.filename || '')}')">
+                            <i class="bi bi-pencil" style="font-size:0.8rem;"></i>
+                        </button>
+                        <button class="doc-action-btn btn-delete" title="Hapus Publikasi" onclick="deleteDocument(${d.id})">
+                            <i class="bi bi-trash" style="font-size:0.8rem;"></i>
+                        </button>
+                    </div>
+                `;
+
+                const pubTitle = d.year ? `Publikasi ${d.year}` : d.filename;
+                const tableBadge = d.table_count !== undefined 
+                    ? `<span class="doc-card-badge" style="color:var(--info, #2563eb); font-weight:600; font-size:0.78rem; background:#eff6ff; border:1px solid #bfdbfe; padding:3px 8px; border-radius:20px; white-space:nowrap;">${d.table_count} Tabel</span>` 
+                    : '';
+
+                const dataYearVal = (d.data_year !== null && d.data_year !== undefined) ? d.data_year : (d.year ? d.year - 1 : '-');
+
+                card.innerHTML = `
+                    ${loadingBadge ? loadingBadge : actionButtons}
+                    <div class="doc-card-content-wrap" style="text-align:center; width:100%;">
+                        <div class="doc-icon-wrapper"><i class="bi bi-folder2-open text-primary" style="font-size:2rem;"></i></div>
+                        <h3 class="doc-card-title" style="margin:0 0 0.6rem 0; font-size:1.25rem; font-weight:700; word-break:break-word; line-height:1.4; color:var(--text-primary, #0f172a);">${pubTitle}</h3>
+                    </div>
+                    <div class="doc-card-badges-container" style="display:flex; justify-content:center; align-items:center; gap:5px; flex-wrap:nowrap; margin-top:12px; width:100%;">
+                        <span class="doc-card-badge" style="font-size:0.78rem; padding:3px 8px; border-radius:20px; font-weight:600; background:#e0f2fe; color:#0369a1; white-space:nowrap;">Publikasi ${d.year || '-'}</span>
+                        <span class="doc-card-badge" style="font-size:0.78rem; padding:3px 8px; border-radius:20px; font-weight:600; background:#f1f5f9; color:#334155; white-space:nowrap;">Data ${dataYearVal}</span>
+                        ${tableBadge}
+                    </div>
+                `;
+
+                grid.appendChild(card);
+            }
+        }
+
+        if (grid.children.length === 0) {
+            grid.innerHTML = `<p style="color:var(--text-secondary, #64748b); font-style:italic;">Belum ada dokumen yang siap dilihat.</p>`;
+        }
+
+        container.appendChild(grid);
+
+    } 
+
+    else {
+
+        const d = docs.find(doc => doc.id === viewState.selectedDocId);
+
+        if (!d) {
+
+            viewState.selectedDocId = null;
+
+            return populateDocumentList();
+
+        }
+
+        
 

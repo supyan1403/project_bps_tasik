@@ -1,3 +1,52 @@
+        searchInp.addEventListener('click', function(e) {
+
+            e.stopPropagation();
+
+        });
+
+    }
+
+
+
+    // Populate Trend Multi-Select Dropdown
+    const trendMenu = document.getElementById('ts-insight-trend-menu');
+    const trendCheckAll = document.getElementById('ts-insight-trend-check-all');
+    const trendBtnText = document.getElementById('ts-insight-trend-btn-text');
+
+    function updateInsightTrendBtnText() {
+        if (!trendBtnText) return;
+        const sel = tsInsightSelectedTrends.size;
+        if (sel === 4) {
+            trendBtnText.textContent = 'Semua Tren';
+        } else if (sel === 0) {
+            trendBtnText.textContent = '0 Tren Terpilih';
+        } else if (sel === 2 && tsInsightSelectedTrends.has('up') && tsInsightSelectedTrends.has('down')) {
+            trendBtnText.textContent = 'Naik & Turun (2)';
+        } else if (sel === 1) {
+            if (tsInsightSelectedTrends.has('up')) trendBtnText.textContent = '▲ Kenaikan Saja';
+            else if (tsInsightSelectedTrends.has('down')) trendBtnText.textContent = '▼ Penurunan Saja';
+            else if (tsInsightSelectedTrends.has('stagnant')) trendBtnText.textContent = '― Stagnan Saja';
+            else if (tsInsightSelectedTrends.has('empty')) trendBtnText.textContent = '- Strip Saja';
+        } else {
+            trendBtnText.textContent = `${sel} Tren Terpilih`;
+        }
+        if (trendCheckAll) {
+            trendCheckAll.checked = (sel === 4);
+            trendCheckAll.indeterminate = (sel > 0 && sel < 4);
+        }
+    }
+
+    if (trendMenu) {
+        trendMenu.querySelectorAll('.ts-insight-trend-cb').forEach(cb => {
+            cb.checked = tsInsightSelectedTrends.has(cb.dataset.trend);
+            cb.onchange = function() {
+                const t = this.dataset.trend;
+                if (this.checked) tsInsightSelectedTrends.add(t);
+                else tsInsightSelectedTrends.delete(t);
+                updateInsightTrendBtnText();
+                computeAndRenderTimeSeriesInsights();
+            };
+        });
     }
 
     if (trendCheckAll) {
@@ -3933,52 +3982,3 @@ async function fixSaranColumn(tableId, colIndex, headerText) {
 
             confirmButtonText: 'Ya, Ubah',
 
-            cancelButtonText: 'Batal'
-
-        });
-
-
-
-        if (confirm.isConfirmed) {
-
-            await applyColumnSuggestion(tableId, colIndex, saran);
-
-            if (typeof _loadCsvIntoEditor === 'function' && editorState) {
-
-                await _loadCsvIntoEditor(editorState.tableId, editorState.tableName, editorState.mode === 'csv-edit');
-
-            }
-
-            loadHeaderAnomaliesPage();
-
-            showToast('success', 'Berhasil!', 'Header diganti menjadi "' + saran + '".', 1500);
-
-        }
-
-    } catch (e) {
-
-        showToast('error', 'Gagal', e.message);
-
-    }
-
-}
-
-
-
-async function applySaranAndReload(tableId, colIndex, newName) {
-
-    Swal.close();
-
-    await applyColumnSuggestion(tableId, colIndex, newName);
-
-    if (typeof _loadCsvIntoEditor === 'function' && editorState) {
-
-        await _loadCsvIntoEditor(editorState.tableId, editorState.tableName, editorState.mode === 'csv-edit');
-
-    }
-
-}
-
-
-
-function findBestMasterMatch(headerText, masterCols) {

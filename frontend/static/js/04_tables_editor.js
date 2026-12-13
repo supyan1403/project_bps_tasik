@@ -1,9 +1,3 @@
-        let tables = preloadedTables;
-        if (!tables) {
-            const loadingDiv = document.createElement("div");
-            loadingDiv.id = "tables-loading-spinner";
-            loadingDiv.style.textAlign = "center";
-            loadingDiv.style.padding = "4rem 2rem";
             loadingDiv.innerHTML = `
                 <div class="spinner-border text-primary" role="status" style="width:2.5rem; height:2.5rem; border-width: 0.22em;">
                     <span class="visually-hidden">Loading...</span>
@@ -3188,3 +3182,9 @@ function renderUnitConverterBar(checkedVKs) {
 
     if (!currentTimeSeriesData || !checkedVKs || checkedVKs.length === 0) {
         container.style.setProperty('display', 'none', 'important');
+        if (chartUnitWrapper) chartUnitWrapper.style.setProperty('display', 'none', 'important');
+        if (noConversionInfo) noConversionInfo.style.setProperty('display', 'none', 'important');
+        return;
+    }
+
+    const convertibleVKs = [];

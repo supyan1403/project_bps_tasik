@@ -11270,7 +11270,13 @@ function renderTimeSeriesTable(tablesData, keyword, isSubTypeChange = false) {
 
                         } else {
 
-                            val = formatIndoNumber(rawVal);
+                            // formatIndoNumber() mengembalikan null untuk nilai
+                            // NON-numerik (mis. "Hegarwangi" pada indikator
+                            // Ibukota Kecamatan). Null itu sebelumnya ikut
+                            // ter-render jadi teks "null" di tabel — tampilkan
+                            // nilai aslinya apa adanya.
+                            const formatted = formatIndoNumber(rawVal);
+                            val = (formatted === null || formatted === undefined) ? String(rawVal) : formatted;
 
                         }
 

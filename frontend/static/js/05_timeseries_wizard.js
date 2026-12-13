@@ -1,9 +1,3 @@
-        if (chartUnitWrapper) chartUnitWrapper.style.setProperty('display', 'none', 'important');
-        if (noConversionInfo) noConversionInfo.style.setProperty('display', 'none', 'important');
-        return;
-    }
-
-    const convertibleVKs = [];
     for (const vk of checkedVKs) {
         const unit = (currentTimeSeriesData.vkUnits && currentTimeSeriesData.vkUnits[vk]) || '';
         const fk = detectUnitFamily(unit, vk, '');
@@ -2580,7 +2574,13 @@ function renderTimeSeriesTable(tablesData, keyword, isSubTypeChange = false) {
 
                         } else {
 
-                            val = formatIndoNumber(rawVal);
+                            // formatIndoNumber() mengembalikan null untuk nilai
+                            // NON-numerik (mis. "Hegarwangi" pada indikator
+                            // Ibukota Kecamatan). Null itu sebelumnya ikut
+                            // ter-render jadi teks "null" di tabel — tampilkan
+                            // nilai aslinya apa adanya.
+                            const formatted = formatIndoNumber(rawVal);
+                            val = (formatted === null || formatted === undefined) ? String(rawVal) : formatted;
 
                         }
 
@@ -3460,52 +3460,3 @@ function initInsightFilterOptions() {
 
         });
 
-        searchInp.addEventListener('click', function(e) {
-
-            e.stopPropagation();
-
-        });
-
-    }
-
-
-
-    // Populate Trend Multi-Select Dropdown
-    const trendMenu = document.getElementById('ts-insight-trend-menu');
-    const trendCheckAll = document.getElementById('ts-insight-trend-check-all');
-    const trendBtnText = document.getElementById('ts-insight-trend-btn-text');
-
-    function updateInsightTrendBtnText() {
-        if (!trendBtnText) return;
-        const sel = tsInsightSelectedTrends.size;
-        if (sel === 4) {
-            trendBtnText.textContent = 'Semua Tren';
-        } else if (sel === 0) {
-            trendBtnText.textContent = '0 Tren Terpilih';
-        } else if (sel === 2 && tsInsightSelectedTrends.has('up') && tsInsightSelectedTrends.has('down')) {
-            trendBtnText.textContent = 'Naik & Turun (2)';
-        } else if (sel === 1) {
-            if (tsInsightSelectedTrends.has('up')) trendBtnText.textContent = '▲ Kenaikan Saja';
-            else if (tsInsightSelectedTrends.has('down')) trendBtnText.textContent = '▼ Penurunan Saja';
-            else if (tsInsightSelectedTrends.has('stagnant')) trendBtnText.textContent = '― Stagnan Saja';
-            else if (tsInsightSelectedTrends.has('empty')) trendBtnText.textContent = '- Strip Saja';
-        } else {
-            trendBtnText.textContent = `${sel} Tren Terpilih`;
-        }
-        if (trendCheckAll) {
-            trendCheckAll.checked = (sel === 4);
-            trendCheckAll.indeterminate = (sel > 0 && sel < 4);
-        }
-    }
-
-    if (trendMenu) {
-        trendMenu.querySelectorAll('.ts-insight-trend-cb').forEach(cb => {
-            cb.checked = tsInsightSelectedTrends.has(cb.dataset.trend);
-            cb.onchange = function() {
-                const t = this.dataset.trend;
-                if (this.checked) tsInsightSelectedTrends.add(t);
-                else tsInsightSelectedTrends.delete(t);
-                updateInsightTrendBtnText();
-                computeAndRenderTimeSeriesInsights();
-            };
-        });

@@ -1,3 +1,52 @@
+            cancelButtonText: 'Batal'
+
+        });
+
+
+
+        if (confirm.isConfirmed) {
+
+            await applyColumnSuggestion(tableId, colIndex, saran);
+
+            if (typeof _loadCsvIntoEditor === 'function' && editorState) {
+
+                await _loadCsvIntoEditor(editorState.tableId, editorState.tableName, editorState.mode === 'csv-edit');
+
+            }
+
+            loadHeaderAnomaliesPage();
+
+            showToast('success', 'Berhasil!', 'Header diganti menjadi "' + saran + '".', 1500);
+
+        }
+
+    } catch (e) {
+
+        showToast('error', 'Gagal', e.message);
+
+    }
+
+}
+
+
+
+async function applySaranAndReload(tableId, colIndex, newName) {
+
+    Swal.close();
+
+    await applyColumnSuggestion(tableId, colIndex, newName);
+
+    if (typeof _loadCsvIntoEditor === 'function' && editorState) {
+
+        await _loadCsvIntoEditor(editorState.tableId, editorState.tableName, editorState.mode === 'csv-edit');
+
+    }
+
+}
+
+
+
+function findBestMasterMatch(headerText, masterCols) {
 
     var q = headerText.toLowerCase().trim();
 
@@ -1141,52 +1190,3 @@ async function saveMaintenanceMode() {
         }
 
     }
-
-    try {
-
-        const res = await fetch(`${API_BASE}/auth/maintenance`, {
-
-            method: 'POST',
-
-            credentials: 'same-origin',
-
-            headers: { 'Content-Type': 'application/json' },
-
-            body: JSON.stringify({ mode, end_time: endTime })
-
-        });
-
-        const data = await res.json();
-
-        if (!res.ok) throw new Error(data.detail || 'Gagal menyimpan');
-
-        currentMaintenanceMode = mode;
-
-        currentMaintenanceEnd = endTime;
-
-        renderMaintenanceStatus();
-
-        // Cross-tab: notify other tabs to reload (maintenance status changed)
-        try { localStorage.setItem('sipedas_maintenance_event', JSON.stringify({ mode, ts: Date.now() })); } catch(e) {}
-
-        Swal.fire({ title: 'Tersimpan!', text: data.message || 'Maintenance mode berhasil diupdate.', icon: 'success', confirmButtonColor: '#2563eb', timer: 2000 });
-
-    } catch (e) {
-
-        Swal.fire({ title: 'Gagal', text: e.message, icon: 'error', confirmButtonColor: '#2563eb' });
-
-    }
-
-}
-
-
-
-// ===================== SISTEM: LOG AKTIVITAS =====================
-
-
-
-let sistemLogsPage = 1;
-
-const sistemLogsLimit = 20;
-
-/* Detail log dibaca manusiawi (tanpa kurung/kutip JSON mentah).

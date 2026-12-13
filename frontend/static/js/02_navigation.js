@@ -2386,3 +2386,9 @@ async function loadImportedExcelPublications() {
 }
 
 
+
+async function importLoadTables() {
+
+    const docSelect = document.getElementById('import-src-doc');
+
+    const docId = docSelect ? docSelect.value : null;

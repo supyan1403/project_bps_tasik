@@ -1,10 +1,4 @@
 
-async function importLoadTables() {
-
-    const docSelect = document.getElementById('import-src-doc');
-
-    const docId = docSelect ? docSelect.value : null;
-
     const babSelect = document.getElementById('import-src-bab');
 
     const tableSelect = document.getElementById('import-src-table');
@@ -1525,3 +1519,9 @@ async function populateDocumentList() {
 
         
 
+        let tables = preloadedTables;
+        if (!tables) {
+            const loadingDiv = document.createElement("div");
+            loadingDiv.id = "tables-loading-spinner";
+            loadingDiv.style.textAlign = "center";
+            loadingDiv.style.padding = "4rem 2rem";

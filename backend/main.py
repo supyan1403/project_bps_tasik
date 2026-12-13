@@ -172,11 +172,15 @@ def _is_maintenance():
         return _maintenance_cache["active"]
     try:
         db = SessionLocal()
-        row = db.query(models.SystemConfig).filter(models.SystemConfig.key == "maintenance_mode").first()
-        val = row.value.strip() if row else "0"
-        end_row = db.query(models.SystemConfig).filter(models.SystemConfig.key == "maintenance_end").first()
-        end_val = end_row.value.strip() if end_row else ""
-        db.close()
+        try:
+            row = db.query(models.SystemConfig).filter(models.SystemConfig.key == "maintenance_mode").first()
+            val = row.value.strip() if row else "0"
+            end_row = db.query(models.SystemConfig).filter(models.SystemConfig.key == "maintenance_end").first()
+            end_val = end_row.value.strip() if end_row else ""
+        finally:
+            # Session wajib ditutup walau query gagal — dengan NullPool (Supabase)
+            # session yang bocor berarti koneksi TCP/TLS yang menggantung.
+            db.close()
         # Auto-disable jika maintenance_end sudah lewat
         if val == "1" and end_val:
             from datetime import datetime, timezone
